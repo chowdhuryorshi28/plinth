@@ -144,3 +144,7 @@ html, body { max-width: 100%; overflow-x: clip; }
 @media (prefers-reduced-motion: reduce) {
   .logo-wordmark { animation: none; }
 }
+.logo-wordmark-clip {
+  margin-left: -6px !important;
+  padding-left: 8px !important;
+}

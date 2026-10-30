@@ -86,6 +86,17 @@ const [isAdmin, setIsAdmin] = useState(false);
     return () => clearInterval(interval);
   }, [user]);
 
+ useEffect(() => {
+    if (!user) return;
+    const timer = setInterval(() => {
+      supabase.from("profiles").select("suspended_at").eq("id", user.id).single()
+        .then(({ data }) => {
+          if (data) setProfile((p) => (p ? { ...p, suspended_at: data.suspended_at } : p));
+        });
+    }, 20000);
+    return () => clearInterval(timer);
+  }, [user]);
+
   async function openNotif(n) {
     if (!n.read_at) {
       await supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("id", n.id);
@@ -156,7 +167,7 @@ const [isAdmin, setIsAdmin] = useState(false);
                             <Link href="/agents" className="text-[14px] text-inksoft hover:text-ink">Find Agents</Link>
           <Link href="/dashboard" className="text-[14px] text-inksoft hover:text-ink">Dashboard</Link>
           <Link href="/earnings" className="text-[14px] text-inksoft hover:text-ink">Earnings</Link>
-            {isAdmin && <Link href="/admin/payments" className="text-[14px] text-accent hover:underline">Admin</Link>}
+         {isAdmin && <Link href="/admin/overview" className="text-[14px] text-accent hover:underline">Admin</Link>}
               <Link href="/messages" className="relative text-inksoft hover:text-ink p-1" title="Messages" aria-label="Messages">
                 <IconChat size={19} />
                 {unreadCount > 0 && (
@@ -259,7 +270,7 @@ const [isAdmin, setIsAdmin] = useState(false);
               <Link href="/agents" onClick={() => setMobileOpen(false)}>Find Agents</Link>
              <Link href="/dashboard" onClick={() => setMobileOpen(false)}>Dashboard</Link>
          <Link href="/earnings" onClick={() => setMobileOpen(false)}>Earnings</Link>
-           {isAdmin && <Link href="/admin/payments" onClick={() => setMobileOpen(false)}>Admin</Link>}
+          {isAdmin && <Link href="/admin/overview" onClick={() => setMobileOpen(false)}>Admin</Link>}
 
               <Link href="/profile" onClick={() => setMobileOpen(false)}>Profile</Link>
               <button onClick={logout} className="text-left text-inksoft">Log out</button>

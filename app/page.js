@@ -198,7 +198,8 @@ export default function FeedPage() {
       const { data, error } = await supabase
         .from("projects")
   .select("*, profiles!projects_owner_id_fkey(display_name, avatar_url)")
-        .or("status.eq.open,status.is.null")
+      .or("status.eq.open,status.is.null")
+        .eq("hidden", false)
         .order("created_at", { ascending: false })
         .limit(50);
       if (cancelled) return;

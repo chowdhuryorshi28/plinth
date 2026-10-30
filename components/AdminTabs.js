@@ -5,11 +5,19 @@ import { usePathname } from "next/navigation";
 import { createClient } from "../lib/supabase/client";
 
 const TABS = [
+  { href: "/admin/overview", label: "Overview" },
   { href: "/admin/payments", label: "Payments" },
   { href: "/admin/withdrawals", label: "Withdrawals" },
+  { href: "/admin/balances", label: "Balances" },
   { href: "/admin/disputes", label: "Disputes" },
+  { href: "/admin/users", label: "Users" },
+  { href: "/admin/reports", label: "Reports" },
+  { href: "/admin/hidden", label: "Hidden projects" },
+  { href: "/admin/reviews", label: "Reviews" },
+  { href: "/admin/announcements", label: "Announcements" },
+  { href: "/admin/audit", label: "Audit log" },
 ];
-
+];
 export default function AdminTabs() {
   const supabase = createClient();
   const pathname = usePathname();

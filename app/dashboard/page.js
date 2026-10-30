@@ -171,7 +171,11 @@ export default function DashboardPage() {
                   <a key={p.id} href={`/projects/${p.id}`} className="tick card-lift border border-line rounded-[6px] bg-surface p-5 block">
                     <div className="flex items-center gap-2 mb-3">
                       <Pill>{p.category}</Pill>
-                      <StatusBadge status={p.status} />
+                    {p.hidden ? (
+                        <span className="text-[11px] font-medium px-2 py-0.5 rounded-full border border-red-500 text-red-500">Hidden</span>
+                      ) : (
+                        <StatusBadge status={p.status} />
+                      )}
                     </div>
                     <h3 className="font-display font-bold text-[15px] text-ink mb-2 break-words">{p.title}</h3>
                     {p.location && (

@@ -133,7 +133,10 @@ export default function ChatWidget() {
     (async () => {
       for (const pid of missingIds) {
         const { data: proj } = await supabase.from("projects").select("id, title, category, budget, budget_min, budget_max, budget_negotiable, location, deadline, owner_id").eq("id", pid).single();
-        if (!proj) continue;
+   if (!proj) {
+          setProjectCards((cur) => ({ ...cur, [pid]: { missing: true } }));
+          continue;
+        }
         const { data: file } = await supabase.from("project_files").select("file_path").eq("project_id", pid).limit(1).maybeSingle();
         const imageUrl = file ? supabase.storage.from("project-files").getPublicUrl(file.file_path).data.publicUrl : null;
         const agentId = proj.owner_id === activeThread.owner_id ? activeThread.helper_id : activeThread.owner_id;
@@ -365,6 +368,13 @@ export default function ChatWidget() {
 function ProjectCardMini({ card, currentUserId, deal, onClick, onAccept }) {
   if (!card) {
     return <div className="w-56 h-20 rounded-[7px] border border-line bg-paperdim animate-pulse"></div>;
+  }
+if (card.missing) {
+    return (
+      <div className="w-56 rounded-[7px] border border-line bg-paperdim px-2 py-2 text-[11px] text-inksoft">
+        This project is no longer available.
+      </div>
+    );
   }
   const isOwnerHere = currentUserId === card.owner_id;
   const dealIsForThisCard = deal && deal.project_id === card.id && ["accepted", "completed"].includes(deal.status);

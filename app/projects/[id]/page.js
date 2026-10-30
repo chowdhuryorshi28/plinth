@@ -5,13 +5,19 @@ import { createClient } from "../../../lib/supabase/client";
 import { Avatar, Pill, initials, IconArrowLeft, IconCheck, StatusBadge } from "../../../components/ui";
 import { startOrOpenThread } from "../../../lib/chat";
 import { budgetLabel, negotiableLabel } from "../../../lib/format";
+import ReportButton from "../../../components/ReportButton";
 
 export default function ProjectDetailPage() {
   const { id } = useParams();
   const router = useRouter();
   const supabase = createClient();
   const [p, setP] = useState(undefined);
-  const [files, setFiles] = useState([]);
+   const [files, setFiles] = useState([]);
+  const [viewerId, setViewerId] = useState(undefined);
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => setViewerId(data?.user?.id || null));
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -29,6 +35,10 @@ export default function ProjectDetailPage() {
 
   if (p === undefined) return <div className="max-w-3xl mx-auto px-5 py-16 text-inksoft">Loading…</div>;
   if (p === null) return <div className="max-w-3xl mx-auto px-5 py-16 text-inksoft">Project not found.</div>;
+  if (viewerId === undefined) return <div className="max-w-3xl mx-auto px-5 py-16 text-inksoft">Loading&hellip;</div>;
+  if (p.hidden && viewerId !== p.owner_id) {
+    return <div className="max-w-3xl mx-auto px-5 py-16 text-inksoft">This project is not available.</div>;
+  }
 
   const ownerName = p.profiles?.display_name || "Agent";
   const imageFiles = files.filter((f) => f.file_type?.startsWith("image/"));
@@ -37,6 +47,13 @@ export default function ProjectDetailPage() {
 
   return (
     <div className="max-w-5xl mx-auto px-5 md:px-8 py-10">
+      {p.hidden && (
+        <div className="border border-red-500 rounded-[6px] px-4 py-3 mb-6 text-[13.5px] text-ink">
+          {p.hidden_kind === "suspension"
+            ? "This project is hidden from other people while your account is suspended."
+            : "This project was removed from public view by Plinth" + (p.hidden_reason ? ": " + p.hidden_reason : ".")}
+        </div>
+      )}
       <button onClick={() => router.push("/")} className="inline-flex items-center gap-2 text-[13.5px] text-inksoft hover:text-ink mb-8">
         <IconArrowLeft size={15} /> Back to projects
       </button>
@@ -145,7 +162,8 @@ export default function ProjectDetailPage() {
 
           <MessageButtons project={p} ownerName={ownerName} router={router} supabase={supabase} />
           <OffersList project={p} router={router} supabase={supabase} />
-          <DeleteButton project={p} router={router} supabase={supabase} />
+         <DeleteButton project={p} router={router} supabase={supabase} />
+          <ReportButton type="project" targetId={p.id} supabase={supabase} viewerId={viewerId} ownerId={p.owner_id} />
         </aside>
       </div>
     </div>

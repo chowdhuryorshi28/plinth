@@ -6,6 +6,7 @@ import { Avatar, money, initials, IconArrowLeft, IconStar, SecondaryButton, Onli
 import { useOnline, useOnlineSet } from "../../../lib/presence";
 import { budgetLabel, negotiableLabel } from "../../../lib/format";
 import DealPanel from "../../../components/DealPanel";
+import ReportButton from "../../../components/ReportButton";
 
 export default function ChatDetailPage() {
   const { threadId } = useParams();
@@ -151,7 +152,10 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
     (async () => {
       for (const pid of missingIds) {
         const { data: proj } = await supabase.from("projects").select("id, title, category, budget, budget_min, budget_max, budget_negotiable, location, deadline, owner_id").eq("id", pid).single();
-        if (!proj) continue;
+   if (!proj) {
+          setProjectCards((cur) => ({ ...cur, [pid]: { missing: true } }));
+          continue;
+        }
         const { data: file } = await supabase.from("project_files").select("file_path").eq("project_id", pid).limit(1).maybeSingle();
         const imageUrl = file ? supabase.storage.from("project-files").getPublicUrl(file.file_path).data.publicUrl : null;
         const agentId = proj.owner_id === thread.owner_id ? thread.helper_id : thread.owner_id;
@@ -488,7 +492,8 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
             <Avatar tag={initials(otherName || "Agent")} size={64} src={otherAvatar} />
             <h3 className="font-display font-bold text-[16px] text-ink mt-3">{otherName || "Agent"}</h3>
             {otherProfile?.specialty && <p className="text-[12.5px] text-accent mt-1">{otherProfile.specialty}</p>}
-            <div className="mt-1.5"><OnlineDot online={otherIsOnline} /></div>
+          <div className="mt-1.5"><OnlineDot online={otherIsOnline} /></div>
+            <div className="mt-3 w-full"><ReportButton type="user" targetId={otherId} supabase={supabase} viewerId={user.id} ownerId={null} label="Report this person" /></div>
           </div>
           {otherHasAgentProfile ? (
             <>
@@ -534,6 +539,13 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
 function ProjectCardMessage({ card, currentUserId, deal, onClick, onAccept }) {
   if (!card) {
     return <div className="w-72 h-24 rounded-[8px] border border-line bg-paperdim animate-pulse"></div>;
+  }
+if (card.missing) {
+    return (
+      <div className="w-72 rounded-[8px] border border-line bg-paperdim px-3 py-3 text-[12.5px] text-inksoft">
+        This project is no longer available.
+      </div>
+    );
   }
   const isOwnerHere = currentUserId === card.owner_id;
   const dealIsForThisCard = deal && deal.project_id === card.id && ["accepted", "completed"].includes(deal.status);

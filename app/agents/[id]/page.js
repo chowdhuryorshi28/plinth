@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "../../../lib/supabase/client";
 import { Avatar, initials, IconStar, IconArrowLeft, PrimaryButton } from "../../../components/ui";
+import { startOrOpenThread } from "../../../lib/chat";
+import ReportButton from "../../../components/ReportButton";
 
 export default function AgentPublicProfilePage() {
   const { id } = useParams();
@@ -23,39 +25,22 @@ export default function AgentPublicProfilePage() {
       .then(({ data }) => setAgent(data || null));
     supabase.from("portfolio_items").select("*").eq("profile_id", id).order("created_at", { ascending: false })
       .then(({ data }) => setPortfolio(data || []));
-    supabase.from("ratings").select("*, rater:profiles!ratings_rater_id_fkey(display_name)").eq("ratee_id", id)
+    supabase.from("ratings").select("*, rater:profiles!ratings_rater_id_fkey(display_name)").eq("ratee_id", id).eq("hidden", false)
       .order("created_at", { ascending: false }).limit(10)
       .then(({ data }) => setRatings(data || []));
   }, [id]);
 
-  async function messageAgent() {
+   async function messageAgent() {
     if (!user) { router.push("/login"); return; }
     if (user.id === id) return;
     setStarting(true);
-
-    // check for ANY existing conversation with this person, project or not, either role
-    const { data: existing } = await supabase
-      .from("threads")
-      .select("id")
-      .or(
-        `and(owner_id.eq.${user.id},helper_id.eq.${id}),and(owner_id.eq.${id},helper_id.eq.${user.id})`
-      )
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (existing) {
-      router.push(`/messages/${existing.id}`);
-      return;
-    }
-
-    const { data } = await supabase
-      .from("threads")
-      .insert({ project_id: null, owner_id: user.id, helper_id: id })
-      .select()
-      .single();
+    const threadId = await startOrOpenThread(supabase, {
+      currentUserId: user.id,
+      otherUserId: id,
+      project: null, // directory message = no project context
+    });
     setStarting(false);
-    if (data) router.push(`/messages/${data.id}`);
+    router.push(`/messages/${threadId}`);
   }
 
   if (agent === undefined) return <div className="max-w-3xl mx-auto px-5 py-16 text-inksoft">Loading…</div>;
@@ -90,6 +75,10 @@ export default function AgentPublicProfilePage() {
           </div>
 
           {agent.bio && <p className="text-[13.5px] text-inksoft leading-relaxed mt-5 max-w-xl">{agent.bio}</p>}
+
+          <div className="mt-4 max-w-[240px]">
+            <ReportButton type="user" targetId={id} supabase={supabase} viewerId={user ? user.id : null} ownerId={id} label="Report this person" />
+          </div>
 
           <div className="flex flex-wrap gap-1.5 mt-5">
             {(agent.skills || []).map((s) => (
@@ -149,6 +138,9 @@ export default function AgentPublicProfilePage() {
                   <span className="text-[12.5px] text-inksoft">by {r.rater?.display_name || "Client"}</span>
                 </div>
                 {r.comment && <p className="text-[13px] text-ink">{r.comment}</p>}
+                <div className="mt-2 max-w-[200px]">
+                  <ReportButton type="review" targetId={r.id} supabase={supabase} viewerId={user ? user.id : null} ownerId={r.rater_id} label="Report review" />
+                </div>
               </div>
             ))}
           </div>

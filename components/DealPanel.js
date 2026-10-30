@@ -172,16 +172,14 @@ export default function DealPanel({ deal, user, supabase, otherName, onMarkCompl
   async function submitRating() {
     if (!ratingStars) return;
     setSubmittingRating(true);
+    setError("");
     const { error: ratingError } = await supabase.from("ratings").insert({
       deal_id: deal.id, rater_id: user.id, ratee_id: deal.helper_id,
       stars: ratingStars, comment: ratingComment.trim(),
     });
-    if (!ratingError) {
-      const { data: agentProfile } = await supabase.from("profiles").select("rating_sum, rating_count").eq("id", deal.helper_id).single();
-      await supabase.from("profiles").update({
-        rating_sum: (agentProfile?.rating_sum || 0) + ratingStars,
-        rating_count: (agentProfile?.rating_count || 0) + 1,
-      }).eq("id", deal.helper_id);
+    if (ratingError) {
+      setError(ratingError.message);
+    } else {
       setRatingSubmitted(true);
     }
     setSubmittingRating(false);
