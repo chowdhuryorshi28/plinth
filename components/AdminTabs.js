@@ -17,7 +17,6 @@ const TABS = [
   { href: "/admin/announcements", label: "Announcements" },
   { href: "/admin/audit", label: "Audit log" },
 ];
-];
 export default function AdminTabs() {
   const supabase = createClient();
   const pathname = usePathname();
