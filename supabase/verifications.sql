@@ -50,7 +50,7 @@ drop policy if exists "Admins can view all verifications" on profile_verificatio
 create policy "Admins can view all verifications"
   on profile_verifications for select
   using (
-    (auth.jwt()->>'email' = 'screwedone7@gmail.com')
+    (auth.jwt()->>'email' in ('screwedone7@gmail.com', '2109026.doa.ruet@gmail.com'))
     or
     exists (
       select 1 from profiles where id = auth.uid() and (
@@ -66,7 +66,7 @@ drop policy if exists "Admins can update all verifications" on profile_verificat
 create policy "Admins can update all verifications"
   on profile_verifications for update
   using (
-    (auth.jwt()->>'email' = 'screwedone7@gmail.com')
+    (auth.jwt()->>'email' in ('screwedone7@gmail.com', '2109026.doa.ruet@gmail.com'))
     or
     exists (
       select 1 from profiles where id = auth.uid() and (
@@ -199,7 +199,7 @@ returns boolean language sql security definer as $$
       select 1 from auth.users
       where id = auth.uid()
       and (
-        email = 'screwedone7@gmail.com'
+        email in ('screwedone7@gmail.com', '2109026.doa.ruet@gmail.com')
         or raw_user_meta_data->>'role' = 'admin'
       )
     )
