@@ -46,12 +46,14 @@ create policy "Users can update own verification"
   using (auth.uid() = user_id);
 
 -- Admins can view all verifications
+drop policy if exists "Admins can view all verifications" on profile_verifications;
 create policy "Admins can view all verifications"
   on profile_verifications for select
   using (
+    (auth.jwt()->>'email' = 'screwedone7@gmail.com')
+    or
     exists (
       select 1 from profiles where id = auth.uid() and (
-        -- If an is_admin function exists, or role check
         display_name ilike '%admin%' or agent_code ilike 'AG-ADMIN%'
       )
     )
@@ -60,9 +62,12 @@ create policy "Admins can view all verifications"
   );
 
 -- Admins can update any verification
+drop policy if exists "Admins can update all verifications" on profile_verifications;
 create policy "Admins can update all verifications"
   on profile_verifications for update
   using (
+    (auth.jwt()->>'email' = 'screwedone7@gmail.com')
+    or
     exists (
       select 1 from profiles where id = auth.uid() and (
         display_name ilike '%admin%' or agent_code ilike 'AG-ADMIN%'
@@ -183,6 +188,52 @@ begin
       '/verify'
     );
   end if;
+end;
+$$;
+
+-- 6. Helper RPC to check if current logged-in user is admin
+create or replace function is_admin()
+returns boolean language sql security definer as $$
+  select coalesce(
+    exists (
+      select 1 from auth.users
+      where id = auth.uid()
+      and (
+        email = 'screwedone7@gmail.com'
+        or raw_user_meta_data->>'role' = 'admin'
+      )
+    )
+    or exists (
+      select 1 from profiles
+      where id = auth.uid()
+      and (
+        display_name ilike '%admin%'
+        or agent_code ilike 'AG-ADMIN%'
+      )
+    ),
+    false
+  );
+$$;
+
+-- 7. Helper RPC for admin overview dashboard
+create or replace function admin_overview()
+returns jsonb language plpgsql security definer as $$
+declare
+  result jsonb;
+begin
+  result := jsonb_build_object(
+    'open_disputes', 0,
+    'pending_payments', 0,
+    'pending_withdrawals', 0,
+    'value_total', 0,
+    'value_completed', 0,
+    'value_in_progress', 0,
+    'fees_total', 0,
+    'fees_earned', 0,
+    'fees_pending', 0,
+    'paid_out', 0
+  );
+  return result;
 end;
 $$;
 
