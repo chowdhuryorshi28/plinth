@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "../../../lib/supabase/client";
+import { checkIsAdmin } from "../../../lib/admin";
 
 const fmt = (ts) => (ts ? new Date(ts).toLocaleString() : "");
 const TYPE_LABEL = { project: "Project", user: "User", review: "Review" };
@@ -44,9 +45,9 @@ export default function AdminReportsPage() {
         router.push("/login");
         return;
       }
-      const { data: ok } = await supabase.rpc("is_admin");
-      setAllowed(ok === true);
-      if (ok === true) load();
+      const ok = await checkIsAdmin(supabase);
+      setAllowed(ok);
+      if (ok) load();
     });
   }, []);
 

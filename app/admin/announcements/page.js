@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "../../../lib/supabase/client";
+import { checkIsAdmin } from "../../../lib/admin";
 
 const fmt = (ts) => (ts ? new Date(ts).toLocaleString() : "");
 const AUDIENCE_LABEL = { all: "Everyone", agents: "People in agent mode", clients: "People in client mode" };
@@ -32,9 +33,9 @@ export default function AdminAnnouncementsPage() {
         router.push("/login");
         return;
       }
-      const { data: ok } = await supabase.rpc("is_admin");
-      setAllowed(ok === true);
-      if (ok === true) load();
+      const ok = await checkIsAdmin(supabase);
+      setAllowed(ok);
+      if (ok) load();
     });
   }, []);
 

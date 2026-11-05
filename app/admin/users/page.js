@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "../../../lib/supabase/client";
+import { checkIsAdmin } from "../../../lib/admin";
 import { money } from "../../../components/ui";
 
 const fmtDate = (ts) =>
@@ -47,9 +48,9 @@ export default function AdminUsersPage() {
         router.push("/login");
         return;
       }
-      const { data: ok } = await supabase.rpc("is_admin");
-      setAllowed(ok === true);
-  if (ok === true) {
+      const ok = await checkIsAdmin(supabase);
+      setAllowed(ok);
+      if (ok) {
         const initial = new URLSearchParams(window.location.search).get("q") || "";
         setQuery(initial);
         search(initial);

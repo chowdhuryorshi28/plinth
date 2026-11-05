@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createClient } from "../lib/supabase/client";
+import { checkIsAdmin } from "../lib/admin";
 
 const TABS = [
   { href: "/admin/overview", label: "Overview" },
@@ -24,7 +25,7 @@ export default function AdminTabs() {
   const [ok, setOk] = useState(false);
 
   useEffect(() => {
-    supabase.rpc("is_admin").then(({ data }) => setOk(data === true));
+    checkIsAdmin(supabase).then((allowed) => setOk(allowed));
   }, []);
 
   if (!ok) return null;

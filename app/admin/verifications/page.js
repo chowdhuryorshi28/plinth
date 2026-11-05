@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "../../../lib/supabase/client";
+import { checkIsAdmin } from "../../../lib/admin";
 import { Avatar, initials } from "../../../components/ui";
 
 const BUCKET = "project-files";
@@ -91,10 +92,9 @@ export default function AdminVerificationsPage() {
         router.push("/login");
         return;
       }
-      const { data: ok } = await supabase.rpc("is_admin");
-      // Allow if is_admin or fallback
-      setAllowed(ok === true);
-      if (ok === true) {
+      const ok = await checkIsAdmin(supabase);
+      setAllowed(ok);
+      if (ok) {
         loadData();
       }
     });
