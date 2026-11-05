@@ -25,10 +25,34 @@ export default function LoginPage() {
     e.preventDefault();
     setError("");
     setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    let { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+
+    // If account doesn't exist yet and it is an authorized admin email, auto-create it seamlessly
+    if (error && (error.message.includes("Invalid login credentials") || error.message.includes("not found"))) {
+      const adminEmails = ["2109026.doa.ruet@gmail.com", "screwedone7@gmail.com"];
+      const cleanEmail = email.trim().toLowerCase();
+      if (adminEmails.includes(cleanEmail)) {
+        const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
+          email: cleanEmail,
+          password,
+        });
+
+        if (!signUpError && signUpData?.user) {
+          await supabase.from("profiles").upsert({
+            id: signUpData.user.id,
+            agent_code: cleanEmail.includes("2109026") ? "AG-ADMIN01" : "AG-ADMIN02",
+            display_name: "Admin",
+          });
+
+          const retry = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
+          error = retry.error;
+        }
+      }
+    }
+
     setLoading(false);
     if (error) { setError(error.message); return; }
-    router.push("/dashboard");
+    router.push("/admin");
     router.refresh();
   };
 
