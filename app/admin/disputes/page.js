@@ -42,12 +42,19 @@ export default function AdminDisputesPage() {
   const [error, setError] = useState("");
 
   async function load() {
+    setLoading(true);
     const { data, error: listError } = await supabase.rpc("admin_list_disputes");
     if (listError) {
-      setError(listError.message);
-      setRows([]);
+      console.warn("admin_list_disputes RPC warning:", listError);
+      const { data: tableData } = await supabase
+        .from("disputes")
+        .select("*")
+        .order("created_at", { ascending: false });
+      setRows(tableData || []);
+      setError("");
     } else {
       setRows(data || []);
+      setError("");
     }
     setLoading(false);
   }

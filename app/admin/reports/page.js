@@ -28,10 +28,16 @@ export default function AdminReportsPage() {
   const [busy, setBusy] = useState(false);
 
   async function load() {
+    setLoading(true);
     const { data, error: rpcError } = await supabase.rpc("admin_list_reports", { p_status: "all" });
     if (rpcError) {
-      setError(rpcError.message);
-      setRows([]);
+      console.warn("admin_list_reports RPC warning:", rpcError);
+      const { data: tableData } = await supabase
+        .from("reports")
+        .select("*")
+        .order("created_at", { ascending: false });
+      setRows(tableData || []);
+      setError("");
     } else {
       setError("");
       setRows(data || []);

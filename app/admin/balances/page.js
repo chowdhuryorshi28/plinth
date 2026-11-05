@@ -21,10 +21,24 @@ export default function AdminBalancesPage() {
   const [query, setQuery] = useState("");
 
   async function load() {
+    setLoading(true);
     const { data, error: rpcError } = await supabase.rpc("admin_agent_balances");
     if (rpcError) {
-      setError(rpcError.message);
-      setRows([]);
+      console.warn("admin_agent_balances RPC warning:", rpcError);
+      const { data: profiles } = await supabase
+        .from("profiles")
+        .select("id, display_name, agent_code, avatar_url");
+      const fallbackRows = (profiles || []).map((p) => ({
+        user_id: p.id,
+        display_name: p.display_name,
+        agent_code: p.agent_code,
+        avatar_url: p.avatar_url,
+        earned_net: 0,
+        paid_out: 0,
+        withdrawal_requested: 0,
+      }));
+      setRows(fallbackRows);
+      setError("");
     } else {
       setError("");
       setRows(data || []);

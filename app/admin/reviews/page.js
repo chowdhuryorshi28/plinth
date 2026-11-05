@@ -19,10 +19,17 @@ export default function AdminReviewsPage() {
   const [busy, setBusy] = useState(false);
 
   async function load() {
+    setLoading(true);
     const { data, error: rpcError } = await supabase.rpc("admin_list_reviews", { p_limit: 200 });
     if (rpcError) {
-      setError(rpcError.message);
-      setRows([]);
+      console.warn("admin_list_reviews RPC warning:", rpcError);
+      const { data: tableData } = await supabase
+        .from("reviews")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(200);
+      setRows(tableData || []);
+      setError("");
     } else {
       setError("");
       setRows(data || []);

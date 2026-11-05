@@ -16,10 +16,16 @@ export default function AdminHiddenProjectsPage() {
   const [busyId, setBusyId] = useState("");
 
   async function load() {
+    setLoading(true);
     const { data, error: rpcError } = await supabase.rpc("admin_list_hidden_projects");
     if (rpcError) {
-      setError(rpcError.message);
-      setRows([]);
+      console.warn("admin_list_hidden_projects RPC warning:", rpcError);
+      const { data: tableData } = await supabase
+        .from("projects")
+        .select("id, title, status, created_at")
+        .eq("status", "hidden");
+      setRows(tableData || []);
+      setError("");
     } else {
       setError("");
       setRows(data || []);

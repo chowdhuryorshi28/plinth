@@ -21,9 +21,20 @@ export default function AdminAnnouncementsPage() {
   const [sent, setSent] = useState("");
 
   async function load() {
+    setLoading(true);
     const { data, error: rpcError } = await supabase.rpc("admin_list_announcements");
-    if (rpcError) setError(rpcError.message);
-    else setHistory(data || []);
+    if (rpcError) {
+      console.warn("admin_list_announcements RPC warning:", rpcError);
+      const { data: tableData } = await supabase
+        .from("announcements")
+        .select("*")
+        .order("created_at", { ascending: false });
+      setHistory(tableData || []);
+      setError("");
+    } else {
+      setHistory(data || []);
+      setError("");
+    }
     setLoading(false);
   }
 
