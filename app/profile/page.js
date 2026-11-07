@@ -1,20 +1,32 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "../../lib/supabase/client";
-import { Avatar, Pill, initials, PrimaryButton, SecondaryButton, SKILL_OPTIONS, IconStar, IconDot } from "../../components/ui";
+import { Avatar, Pill, initials, SKILL_OPTIONS, IconStar, IconDot } from "../../components/ui";
+import ProfileCompleteness from "../../components/ProfileCompleteness";
+import VerifiedBadge from "../../components/VerifiedBadge";
+import PortfolioManager from "../../components/PortfolioManager";
+import EducationManager from "../../components/EducationManager";
+import { Icon, btnGhost, btnPrimary, btnText } from "../../components/ProfileIcons";
 
 const BUCKET = "project-files";
-const MAX_IMAGES = 5;
 const MAX_MB = 5;
 
 function safeName(name) {
   return name.replace(/[^a-zA-Z0-9._-]/g, "_");
 }
 
+function scrollToId(id) {
+  setTimeout(() => {
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, 60);
+}
+
 export default function ProfilePage() {
   const supabase = createClient();
   const router = useRouter();
+  const avatarInputRef = useRef(null);
   const [user, setUser] = useState(undefined);
   const [profile, setProfile] = useState(null);
   const [editing, setEditing] = useState(false);
@@ -29,19 +41,10 @@ export default function ProfilePage() {
   const [draftBio, setDraftBio] = useState("");
   const [draftSpecialty, setDraftSpecialty] = useState("");
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
-
-  const [portfolio, setPortfolio] = useState([]);
-  const [showForm, setShowForm] = useState(false);
-  const [editingId, setEditingId] = useState(null);
-  const [pTitle, setPTitle] = useState("");
-  const [pDesc, setPDesc] = useState("");
-  const [pLink, setPLink] = useState("");
-  const [pCategory, setPCategory] = useState("");
-  const [pDate, setPDate] = useState("");
-  const [pExisting, setPExisting] = useState([]);
-  const [pNewFiles, setPNewFiles] = useState([]);
-  const [pError, setPError] = useState("");
-  const [savingPortfolio, setSavingPortfolio] = useState(false);
+  const [avatarMsg, setAvatarMsg] = useState("");
+  const [emailMsg, setEmailMsg] = useState("");
+  const [portfolioCount, setPortfolioCount] = useState(0);
+  const [educationCount, setEducationCount] = useState(0);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => setUser(data.user || null));
@@ -57,9 +60,6 @@ export default function ProfilePage() {
       setDraftSpecialty(data?.specialty || "");
       setDraftName(data?.display_name || "");
     });
-    supabase.from("portfolio_items").select("*").eq("profile_id", user.id)
-      .order("created_at", { ascending: false })
-      .then(({ data }) => setPortfolio(data || []));
   }, [user]);
 
   const toggleSkill = (s) => setDraftSkills((cur) => cur.includes(s) ? cur.filter((x) => x !== s) : [...cur, s]);
@@ -97,7 +97,11 @@ export default function ProfilePage() {
 
   async function uploadAvatar(file) {
     if (!file) return;
-    if (!file.type.startsWith("image/") || file.size > MAX_MB * 1024 * 1024) return;
+    setAvatarMsg("");
+    if (!file.type.startsWith("image/") || file.size > MAX_MB * 1024 * 1024) {
+      setAvatarMsg("Use an image file under " + MAX_MB + " MB.");
+      return;
+    }
     setUploadingAvatar(true);
     const path = `avatars/${user.id}/${Date.now()}-${safeName(file.name)}`;
     const { error } = await supabase.storage.from(BUCKET).upload(path, file);
@@ -105,384 +109,202 @@ export default function ProfilePage() {
       const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);
       await supabase.from("profiles").update({ avatar_url: data.publicUrl }).eq("id", user.id);
       setProfile((p) => ({ ...p, avatar_url: data.publicUrl }));
+    } else {
+      setAvatarMsg("Could not upload the photo. Please try again.");
     }
     setUploadingAvatar(false);
   }
 
-  function itemPaths(item) {
-    if (item.image_paths && item.image_paths.length) return item.image_paths;
-    return item.image_path ? [item.image_path] : [];
+  async function resendConfirmation() {
+    setEmailMsg("");
+    const { error } = await supabase.auth.resend({ type: "signup", email: user.email });
+    setEmailMsg(error ? error.message : "We sent a new confirmation email to " + user.email + ".");
   }
 
-  function resetForm() {
-    setEditingId(null);
-    setPTitle(""); setPDesc(""); setPLink(""); setPCategory(""); setPDate("");
-    setPExisting([]); setPNewFiles([]); setPError("");
-  }
-
-  function openNewForm() {
-    resetForm();
-    setShowForm(true);
-  }
-
-  function openEditForm(item) {
-    resetForm();
-    setEditingId(item.id);
-    setPTitle(item.title || "");
-    setPDesc(item.description || "");
-    setPLink(item.link || "");
-    setPCategory(item.category || "");
-    setPDate(item.project_date || "");
-    setPExisting(itemPaths(item));
-    setShowForm(true);
-  }
-
-  function closeForm() {
-    resetForm();
-    setShowForm(false);
-  }
-
-  function pickFiles(fileList) {
-    const files = Array.from(fileList || []);
-    let message = "";
-    const room = MAX_IMAGES - pExisting.length - pNewFiles.length;
-    const accepted = [];
-    for (const f of files) {
-      if (!f.type.startsWith("image/")) { message = "Only image files are allowed."; continue; }
-      if (f.size > MAX_MB * 1024 * 1024) { message = "Each image must be under " + MAX_MB + " MB."; continue; }
-      if (accepted.length >= room) { message = "You can add up to " + MAX_IMAGES + " images."; break; }
-      accepted.push(f);
+  function handleAction(key) {
+    if (key === "photo") {
+      if (avatarInputRef.current) avatarInputRef.current.click();
+    } else if (key === "email") {
+      resendConfirmation();
+    } else if (key === "headline" || key === "bio") {
+      setDraftBio(profile.bio || "");
+      setDraftSpecialty(profile.specialty || "");
+      setEditingBio(true);
+      scrollToId("bio-section");
+    } else if (key === "skills") {
+      setDraftSkills(profile.skills || []);
+      setEditing(true);
+      scrollToId("skills-section");
+    } else if (key === "portfolio") {
+      scrollToId("portfolio-section");
+    } else if (key === "education") {
+      scrollToId("education-section");
     }
-    setPError(message);
-    if (accepted.length) setPNewFiles((cur) => [...cur, ...accepted]);
   }
-
-  async function savePortfolioItem(e) {
-    e.preventDefault();
-    if (savingPortfolio) return;
-    const title = pTitle.trim();
-    if (!title) return;
-    let link = pLink.trim();
-    if (link && !/^https?:\/\//i.test(link)) link = "https://" + link;
-
-    setSavingPortfolio(true);
-    setPError("");
-
-    const uploaded = [];
-    for (const f of pNewFiles) {
-      const path = `portfolio/${user.id}/${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${safeName(f.name)}`;
-      const { error } = await supabase.storage.from(BUCKET).upload(path, f);
-      if (error) {
-        setPError("Could not upload " + f.name + ". Please try again.");
-        setSavingPortfolio(false);
-        return;
-      }
-      uploaded.push(path);
-    }
-
-    const paths = [...pExisting, ...uploaded];
-    const row = {
-      title,
-      description: pDesc.trim(),
-      link,
-      category: pCategory.trim(),
-      project_date: pDate || null,
-      image_path: paths[0] || null,
-      image_paths: paths,
-    };
-
-    if (editingId) {
-      const before = portfolio.find((p) => p.id === editingId);
-      const { data, error } = await supabase.from("portfolio_items")
-        .update(row).eq("id", editingId).eq("profile_id", user.id).select().single();
-      if (error || !data) {
-        setPError("Could not save changes. Please try again.");
-        setSavingPortfolio(false);
-        return;
-      }
-      setPortfolio((cur) => cur.map((p) => (p.id === editingId ? data : p)));
-      const removed = before ? itemPaths(before).filter((p) => !paths.includes(p)) : [];
-      if (removed.length) await supabase.storage.from(BUCKET).remove(removed);
-    } else {
-      const { data, error } = await supabase.from("portfolio_items")
-        .insert({ ...row, profile_id: user.id }).select().single();
-      if (error || !data) {
-        setPError("Could not save. Please try again.");
-        setSavingPortfolio(false);
-        return;
-      }
-      setPortfolio((cur) => [data, ...cur]);
-    }
-    setSavingPortfolio(false);
-    closeForm();
-  }
-
-  async function deletePortfolioItem(item) {
-    if (!window.confirm("Delete \"" + item.title + "\" from your portfolio?")) return;
-    const { error } = await supabase.from("portfolio_items").delete().eq("id", item.id).eq("profile_id", user.id);
-    if (error) return;
-    setPortfolio((cur) => cur.filter((p) => p.id !== item.id));
-    if (editingId === item.id) closeForm();
-    const paths = itemPaths(item);
-    if (paths.length) await supabase.storage.from(BUCKET).remove(paths);
-  }
-
-  const publicUrl = (path) => supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
 
   if (!user || !profile) return <div className="max-w-3xl mx-auto px-5 py-16 text-inksoft">Loading{"\u2026"}</div>;
 
   const rating = profile.rating_count ? (profile.rating_sum / profile.rating_count).toFixed(1) : "\u2014";
-  const imageCount = pExisting.length + pNewFiles.length;
+  const verified = !!(profile.email_verified || user.email_confirmed_at);
 
   return (
-    <div className="max-w-3xl mx-auto px-5 md:px-8 py-10">
-      <div className="flex flex-col md:flex-row md:items-start gap-8 border-b border-line pb-10 mb-10">
-        <div className="relative shrink-0">
-          <Avatar tag={initials(profile.display_name)} size={92} src={profile.avatar_url} />
-          <label className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-ink text-paper flex items-center justify-center text-[13px] cursor-pointer border-2 border-paper">
-            {uploadingAvatar ? "\u2026" : "\uD83D\uDCF7"}
-            <input
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => uploadAvatar(e.target.files?.[0])}
-            />
-          </label>
-        </div>
+    <div className="max-w-4xl mx-auto px-5 md:px-8 py-8 space-y-6">
+      <div>
+        <ProfileCompleteness
+          profile={{ ...profile, email_verified: verified }}
+          portfolioCount={portfolioCount}
+          educationCount={educationCount}
+          onAction={handleAction}
+        />
+        {emailMsg && <p className="text-[12.5px] text-accent mt-3">{emailMsg}</p>}
+        {avatarMsg && <p className="text-[12.5px] text-red-500 mt-3">{avatarMsg}</p>}
+      </div>
 
-        <div className="flex-1 min-w-0">
-          {editingName ? (
-            <div className="space-y-2">
-              <label htmlFor="displayName" className="text-[12px] text-inksoft block">Display name</label>
+      <section className="border border-line rounded-[14px] bg-surface p-6 md:p-7">
+        <div className="flex flex-col sm:flex-row gap-6">
+          <div className="relative shrink-0 self-start">
+            <Avatar tag={initials(profile.display_name)} size={92} src={profile.avatar_url} />
+            <label className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-ink text-paper flex items-center justify-center cursor-pointer border-2 border-surface" title="Change photo">
+              {uploadingAvatar ? <span className="text-[13px]">{"\u2026"}</span> : <Icon name="camera" size={15} />}
               <input
-                id="displayName"
-                name="displayName"
-                value={draftName}
-                onChange={(e) => setDraftName(e.target.value.slice(0, 50))}
-                className="w-full max-w-sm h-10 px-3 rounded-[4px] border border-line text-[14px] text-ink"
+                ref={avatarInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => { uploadAvatar(e.target.files?.[0]); e.target.value = ""; }}
               />
-              {nameError && <p className="text-[12.5px] text-red-500">{nameError}</p>}
-              <div className="flex gap-2">
-                <PrimaryButton onClick={saveName} disabled={savingName}>{savingName ? "Saving\u2026" : "Save name"}</PrimaryButton>
-                <SecondaryButton onClick={() => { setEditingName(false); setDraftName(profile.display_name || ""); setNameError(""); }}>Cancel</SecondaryButton>
+            </label>
+          </div>
+
+          <div className="flex-1 min-w-0">
+            {editingName ? (
+              <div className="space-y-2">
+                <label htmlFor="displayName" className="text-[12px] text-inksoft block">Display name</label>
+                <input
+                  id="displayName"
+                  name="displayName"
+                  value={draftName}
+                  onChange={(e) => setDraftName(e.target.value.slice(0, 50))}
+                  className="w-full max-w-sm h-10 px-3 rounded-[8px] border border-line text-[14px] text-ink bg-paper"
+                />
+                {nameError && <p className="text-[12.5px] text-red-500">{nameError}</p>}
+                <div className="flex gap-2">
+                  <button type="button" onClick={saveName} disabled={savingName} className={btnPrimary}>
+                    <Icon name="check" size={16} /> {savingName ? "Saving\u2026" : "Save name"}
+                  </button>
+                  <button type="button" className={btnGhost}
+                    onClick={() => { setEditingName(false); setDraftName(profile.display_name || ""); setNameError(""); }}>
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 className="font-display font-extrabold text-[28px] text-ink break-words">{profile.display_name}</h1>
+                <VerifiedBadge verified={verified} />
+                <button type="button" className={btnText}
+                  onClick={() => { setDraftName(profile.display_name || ""); setEditingName(true); }}>
+                  <Icon name="pencil" size={14} /> Edit name
+                </button>
+                <button type="button" onClick={toggleAvailable} aria-label="Change availability">
+                  <Pill tone={profile.available_for_work ? "accent" : "default"}>
+                    <IconDot size={10} /> {profile.available_for_work ? "Available for work" : "Not available"}
+                  </Pill>
+                </button>
+              </div>
+            )}
+            <p className="text-[13px] text-inksoft mt-1 font-mono">{profile.agent_code}</p>
+
+            <div className="flex flex-wrap gap-10 mt-5">
+              <div>
+                <div className="flex items-center gap-1.5 text-[20px] font-display font-bold text-ink"><IconStar size={16} className="text-accent" />{rating}</div>
+                <div className="text-[12px] text-inksoft mt-0.5">Rating</div>
+              </div>
+              <div>
+                <div className="text-[20px] font-display font-bold text-ink">{profile.completed_count}</div>
+                <div className="text-[12px] text-inksoft mt-0.5">Completed projects</div>
               </div>
             </div>
-          ) : (
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="font-display font-extrabold text-[26px] text-ink break-words">{profile.display_name}</h1>
-              <button
-                type="button"
-                onClick={() => { setDraftName(profile.display_name || ""); setEditingName(true); }}
-                className="text-[12.5px] text-ink underline"
-              >
-                Edit name
-              </button>
-              <button onClick={toggleAvailable}>
-                <Pill tone={profile.available_for_work ? "accent" : "default"}>
-                  <IconDot size={10} /> {profile.available_for_work ? "Available for work" : "Not available"}
-                </Pill>
-              </button>
-            </div>
-          )}
-          <p className="text-[13px] text-inksoft mt-1 font-mono">{profile.agent_code}</p>
 
-          <div className="flex flex-wrap gap-8 mt-6">
-            <div>
-              <div className="flex items-center gap-1.5 text-[18px] font-display font-bold text-ink"><IconStar size={15} className="text-accent" />{rating}</div>
-              <div className="text-[11.5px] text-inksoft mt-0.5">Rating</div>
+            <div className="border-t border-line mt-6 pt-5">
+              {editingBio ? (
+                <div id="bio-section" className="space-y-3">
+                  <div>
+                    <label htmlFor="specialty" className="text-[12px] text-inksoft mb-1 block">Specialty</label>
+                    <input id="specialty" name="specialty" value={draftSpecialty} onChange={(e) => setDraftSpecialty(e.target.value.slice(0, 100))}
+                      placeholder="e.g. 3D Rendering & Visualization"
+                      className="w-full h-10 px-3 rounded-[8px] border border-line text-[13.5px] text-ink bg-paper" />
+                  </div>
+                  <div>
+                    <label htmlFor="bio" className="text-[12px] text-inksoft mb-1 block">Bio</label>
+                    <textarea id="bio" name="bio" value={draftBio} onChange={(e) => setDraftBio(e.target.value.slice(0, 600))} rows={4}
+                      className="w-full px-3 py-2 rounded-[8px] border border-line text-[13.5px] text-ink resize-none bg-paper" />
+                    <p className="text-[11px] text-inksoft mt-1">{draftBio.length}/600</p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={saveBio} className={btnPrimary}><Icon name="check" size={16} /> Save</button>
+                    <button type="button" onClick={() => setEditingBio(false)} className={btnGhost}>Cancel</button>
+                  </div>
+                </div>
+              ) : (
+                <div id="bio-section">
+                  {profile.specialty && <p className="text-[14px] text-accent font-medium mb-1">{profile.specialty}</p>}
+                  <p className="text-[14px] text-inksoft leading-relaxed break-words">{profile.bio || "No bio added yet."}</p>
+                  <button type="button" className={btnText + " mt-3"}
+                    onClick={() => { setDraftBio(profile.bio || ""); setDraftSpecialty(profile.specialty || ""); setEditingBio(true); }}>
+                    Edit bio &amp; specialty <Icon name="pencil" size={14} />
+                  </button>
+                </div>
+              )}
             </div>
-            <div>
-              <div className="text-[18px] font-display font-bold text-ink">{profile.completed_count}</div>
-              <div className="text-[11.5px] text-inksoft mt-0.5">Completed projects</div>
+
+            <div className="mt-5">
+              {editing ? (
+                <div id="skills-section">
+                  <div className="flex flex-wrap gap-2 mb-3">
+                    {SKILL_OPTIONS.map((s) => (
+                      <button key={s} type="button" onClick={() => toggleSkill(s)}
+                        className={`text-[12.5px] px-3 py-1.5 rounded-[8px] border transition-colors ${draftSkills.includes(s) ? "bg-ink text-paper border-ink" : "border-line text-inksoft hover:border-ink hover:text-ink"}`}>
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={saveSkills} className={btnPrimary}><Icon name="check" size={16} /> Save skills</button>
+                    <button type="button" onClick={() => setEditing(false)} className={btnGhost}>Cancel</button>
+                  </div>
+                </div>
+              ) : (
+                <div id="skills-section" className="flex flex-wrap gap-2">
+                  {(profile.skills || []).length === 0 && <span className="text-[12.5px] text-inksoft">No skills added yet.</span>}
+                  {(profile.skills || []).map((s) => (
+                    <span key={s} className="text-[12.5px] text-ink bg-paperdim px-3 py-1.5 rounded-[8px] border border-line">{s}</span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
-          {editingBio ? (
-            <div className="mt-6 space-y-3">
-              <div>
-                <label htmlFor="specialty" className="text-[12px] text-inksoft mb-1 block">Specialty</label>
-                <input id="specialty" name="specialty" value={draftSpecialty} onChange={(e) => setDraftSpecialty(e.target.value.slice(0, 100))}
-                  placeholder="e.g. 3D Rendering & Visualization"
-                  className="w-full h-10 px-3 rounded-[4px] border border-line text-[13.5px] text-ink" />
-              </div>
-              <div>
-                <label htmlFor="bio" className="text-[12px] text-inksoft mb-1 block">Bio</label>
-                <textarea id="bio" name="bio" value={draftBio} onChange={(e) => setDraftBio(e.target.value.slice(0, 600))} rows={4}
-                  className="w-full px-3 py-2 rounded-[4px] border border-line text-[13.5px] text-ink resize-none" />
-                <p className="text-[11px] text-inksoft mt-1">{draftBio.length}/600</p>
-              </div>
-              <div className="flex gap-2">
-                <PrimaryButton onClick={saveBio}>Save</PrimaryButton>
-                <SecondaryButton onClick={() => setEditingBio(false)}>Cancel</SecondaryButton>
-              </div>
-            </div>
-          ) : (
-            <div className="mt-6">
-              {profile.specialty && <p className="text-[13.5px] text-accent font-medium mb-1">{profile.specialty}</p>}
-              <p className="text-[13.5px] text-inksoft leading-relaxed break-words">{profile.bio || "No bio added yet."}</p>
-              <button onClick={() => { setDraftBio(profile.bio || ""); setDraftSpecialty(profile.specialty || ""); setEditingBio(true); }}
-                className="text-[12.5px] text-ink underline mt-2">
-                Edit bio &amp; specialty
-              </button>
-            </div>
-          )}
-
-          {editing ? (
-            <div className="mt-6">
-              <div className="flex flex-wrap gap-1.5 mb-3">
-                {SKILL_OPTIONS.map((s) => (
-                  <button key={s} type="button" onClick={() => toggleSkill(s)}
-                    className={`text-[12px] px-2.5 py-1 rounded-[3px] border transition-colors ${draftSkills.includes(s) ? "bg-ink text-paper border-ink" : "border-line text-inksoft hover:border-ink hover:text-ink"}`}>
-                    {s}
-                  </button>
-                ))}
-              </div>
-              <div className="flex gap-2">
-                <PrimaryButton onClick={saveSkills}>Save skills</PrimaryButton>
-                <SecondaryButton onClick={() => setEditing(false)}>Cancel</SecondaryButton>
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-wrap gap-1.5 mt-6">
-              {(profile.skills || []).length === 0 && <span className="text-[12.5px] text-inksoft">No skills added yet.</span>}
-              {(profile.skills || []).map((s) => <span key={s} className="text-[12px] text-ink bg-paperdim px-2.5 py-1 rounded-[3px] border border-line">{s}</span>)}
-            </div>
+          {!editing && (
+            <button type="button" className={btnGhost + " self-start"}
+              onClick={() => { setDraftSkills(profile.skills || []); setEditing(true); }}>
+              <Icon name="pencil" size={15} /> Edit skills
+            </button>
           )}
         </div>
-        <SecondaryButton onClick={() => { setDraftSkills(profile.skills || []); setEditing(true); }}>Edit skills</SecondaryButton>
+      </section>
+
+      <div id="portfolio-section">
+        <PortfolioManager
+          supabase={supabase}
+          userId={user.id}
+          ownerName={profile.display_name}
+          onChange={setPortfolioCount}
+        />
       </div>
 
-      <div>
-        <div className="flex items-center justify-between mb-5">
-          <h2 className="font-display font-bold text-[18px] text-ink">Portfolio</h2>
-          <SecondaryButton onClick={() => (showForm ? closeForm() : openNewForm())}>
-            {showForm ? "Cancel" : "+ Add piece"}
-          </SecondaryButton>
-        </div>
-
-        {showForm && (
-          <form onSubmit={savePortfolioItem} className="border border-line rounded-[6px] bg-surface p-5 mb-6 space-y-3">
-            <div className="text-[13.5px] text-ink font-medium">{editingId ? "Edit piece" : "New piece"}</div>
-            <div>
-              <label htmlFor="pTitle" className="text-[12px] text-inksoft mb-1 block">Title</label>
-              <input id="pTitle" name="pTitle" required value={pTitle} onChange={(e) => setPTitle(e.target.value.slice(0, 80))}
-                className="w-full h-10 px-3 rounded-[4px] border border-line text-[13.5px] text-ink" />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="pCategory" className="text-[12px] text-inksoft mb-1 block">Category (optional)</label>
-                <input id="pCategory" name="pCategory" list="portfolioCategories" value={pCategory} onChange={(e) => setPCategory(e.target.value.slice(0, 40))}
-                  className="w-full h-10 px-3 rounded-[4px] border border-line text-[13.5px] text-ink" />
-                <datalist id="portfolioCategories">
-                  {SKILL_OPTIONS.map((s) => <option key={s} value={s} />)}
-                </datalist>
-              </div>
-              <div>
-                <label htmlFor="pDate" className="text-[12px] text-inksoft mb-1 block">Project date (optional)</label>
-                <input id="pDate" name="pDate" type="date" value={pDate} onChange={(e) => setPDate(e.target.value)}
-                  className="w-full h-10 px-3 rounded-[4px] border border-line text-[13.5px] text-ink" />
-              </div>
-            </div>
-            <div>
-              <label htmlFor="pDesc" className="text-[12px] text-inksoft mb-1 block">Description</label>
-              <textarea id="pDesc" name="pDesc" value={pDesc} onChange={(e) => setPDesc(e.target.value.slice(0, 600))} rows={3}
-                className="w-full px-3 py-2 rounded-[4px] border border-line text-[13.5px] text-ink resize-none" />
-              <p className="text-[11px] text-inksoft mt-1">{pDesc.length}/600</p>
-            </div>
-            <div>
-              <label htmlFor="pLink" className="text-[12px] text-inksoft mb-1 block">Link (optional)</label>
-              <input id="pLink" name="pLink" value={pLink} onChange={(e) => setPLink(e.target.value)} placeholder="https://example.com"
-                className="w-full h-10 px-3 rounded-[4px] border border-line text-[13.5px] text-ink" />
-            </div>
-
-            <div>
-              <div className="text-[12px] text-inksoft mb-1.5">Images ({imageCount}/{MAX_IMAGES}). The first one is the cover.</div>
-              {(pExisting.length > 0 || pNewFiles.length > 0) && (
-                <div className="flex flex-wrap gap-2 mb-2">
-                  {pExisting.map((p, i) => (
-                    <div key={p} className="relative w-20 h-20 border border-line rounded-[4px] overflow-hidden">
-                      <img src={publicUrl(p)} alt="" className="w-full h-full object-cover" />
-                      {i === 0 && <span className="absolute left-0 bottom-0 bg-ink text-paper text-[9px] px-1">Cover</span>}
-                      <button type="button" aria-label="Remove image"
-                        onClick={() => setPExisting((cur) => cur.filter((x) => x !== p))}
-                        className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-ink text-paper text-[11px] leading-none">{"\u2715"}</button>
-                    </div>
-                  ))}
-                  {pNewFiles.map((f, i) => (
-                    <div key={f.name + i} className="relative w-20 h-20 border border-dashed border-line rounded-[4px] p-1 flex items-center justify-center">
-                      <span className="text-[10px] text-inksoft break-all text-center line-clamp-4">{f.name}</span>
-                      <button type="button" aria-label="Remove image"
-                        onClick={() => setPNewFiles((cur) => cur.filter((_, idx) => idx !== i))}
-                        className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-ink text-paper text-[11px] leading-none">{"\u2715"}</button>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {imageCount < MAX_IMAGES && (
-                <input type="file" accept="image/*" multiple
-                  onChange={(e) => { pickFiles(e.target.files); e.target.value = ""; }}
-                  className="w-full text-[13px] text-ink" />
-              )}
-            </div>
-
-            {pError && <p className="text-[12.5px] text-red-500">{pError}</p>}
-
-            <div className="flex gap-2">
-              <PrimaryButton type="submit" disabled={savingPortfolio}>
-                {savingPortfolio ? "Saving\u2026" : editingId ? "Save changes" : "Add to portfolio"}
-              </PrimaryButton>
-              <SecondaryButton type="button" onClick={closeForm}>Cancel</SecondaryButton>
-            </div>
-          </form>
-        )}
-
-        {portfolio.length === 0 && !showForm && (
-          <p className="text-[13.5px] text-inksoft">No portfolio pieces added yet.</p>
-        )}
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {portfolio.map((item) => {
-            const paths = itemPaths(item);
-            const cover = paths[0] ? publicUrl(paths[0]) : null;
-            return (
-              <div key={item.id} className="border border-line rounded-[6px] bg-surface overflow-hidden">
-                {cover && (
-                  <div className="relative">
-                    <img src={cover} alt={item.title} className="w-full h-36 object-cover" />
-                    {paths.length > 1 && (
-                      <span className="absolute right-2 bottom-2 bg-ink/80 text-paper text-[10.5px] px-1.5 py-0.5 rounded-[3px]">
-                        {paths.length} images
-                      </span>
-                    )}
-                  </div>
-                )}
-                <div className="p-4">
-                  <h3 className="font-display font-semibold text-[14.5px] text-ink break-words">{item.title}</h3>
-                  {(item.category || item.project_date) && (
-                    <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                      {item.category && <span className="text-[10.5px] text-ink bg-paperdim px-2 py-0.5 rounded-[3px] border border-line">{item.category}</span>}
-                      {item.project_date && (
-                        <span className="text-[10.5px] text-inksoft font-mono">
-                          {new Date(item.project_date + "T00:00:00").toLocaleDateString([], { month: "short", year: "numeric" })}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                  {item.description && <p className="text-[12.5px] text-inksoft mt-1.5 leading-relaxed break-words">{item.description}</p>}
-                  {item.link && (
-                    <a href={item.link} target="_blank" rel="noopener noreferrer" className="text-[12px] text-accent underline mt-2 inline-block">
-                      View link
-                    </a>
-                  )}
-                  <div className="flex items-center gap-4 mt-3 pt-3 border-t border-line">
-                    <button type="button" onClick={() => openEditForm(item)} className="text-[12px] text-ink underline">Edit</button>
-                    <button type="button" onClick={() => deletePortfolioItem(item)} className="text-[12px] text-inksoft hover:text-red-600">Delete</button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+      <div id="education-section">
+        <EducationManager supabase={supabase} userId={user.id} onChange={setEducationCount} />
       </div>
     </div>
   );

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { createClient } from "../../lib/supabase/client";
 import { Avatar, initials, IconSearch, IconStar, SKILL_OPTIONS } from "../../components/ui";
+import VerifiedBadge from "../../components/VerifiedBadge";
 
 function AgentCard({ a }) {
   const rating = a.rating_count ? (a.rating_sum / a.rating_count).toFixed(1) : null;
@@ -13,7 +14,8 @@ function AgentCard({ a }) {
         <Avatar tag={initials(a.display_name)} size={44} src={a.avatar_url} />
         <div className="min-w-0">
           <h3 className="font-display font-bold text-[15.5px] text-ink truncate">{a.display_name}</h3>
-          {a.specialty && <p className="text-[12.5px] text-accent truncate">{a.specialty}</p>}
+        {a.specialty && <p className="text-[12.5px] text-accent truncate">{a.specialty}</p>}
+          {a.email_verified && <div className="mt-1.5"><VerifiedBadge verified={true} /></div>}
         </div>
       </div>
       {a.bio && <p className="text-[13px] text-inksoft leading-relaxed line-clamp-2">{a.bio}</p>}
@@ -42,7 +44,8 @@ export default function AgentsDirectoryPage() {
   useEffect(() => {
     supabase
       .from("profiles")
-      .select("*")
+    .select("*")
+      .eq("search_ready", true)
       .order("rating_sum", { ascending: false })
       .limit(50)
       .then(({ data, error }) => {
@@ -61,7 +64,7 @@ export default function AgentsDirectoryPage() {
   return (
     <div className="max-w-7xl mx-auto px-5 md:px-8 py-10">
       <h1 className="font-display font-extrabold text-[28px] text-ink mb-2">Find an agent</h1>
-      <p className="text-[14px] text-inksoft mb-7">Browse students and specialists by skill and rating.</p>
+      <p className="text-[14px] text-inksoft mb-7">Browse architectural specialists by skill and rating. Profiles with a photo and at least 2 skills appear here.</p>
 
       <div className="flex flex-col sm:flex-row gap-3 mb-6">
         <div className="relative flex-1 max-w-md">
