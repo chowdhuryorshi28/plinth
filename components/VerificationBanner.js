@@ -65,7 +65,7 @@ export default function VerificationBanner() {
 
         <div className="flex items-center gap-3">
           <Link
-            href="/verify"
+            href="/profile#nid-verification-section"
             className={`font-semibold underline text-[12.5px] hover:opacity-80 ${
               status === "rejected" ? "text-red-700" : status === "pending" ? "text-amber-800" : "text-accent"
             }`}

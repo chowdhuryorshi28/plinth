@@ -31,16 +31,19 @@ alter table profile_verifications add column if not exists user_email text;
 alter table profile_verifications enable row level security;
 
 -- Users can view their own verification record
+drop policy if exists "Users can view own verification" on profile_verifications;
 create policy "Users can view own verification"
   on profile_verifications for select
   using (auth.uid() = user_id);
 
 -- Users can insert their own verification
+drop policy if exists "Users can insert own verification" on profile_verifications;
 create policy "Users can insert own verification"
   on profile_verifications for insert
   with check (auth.uid() = user_id);
 
 -- Users can update their own verification (e.g. re-submit after rejection)
+drop policy if exists "Users can update own verification" on profile_verifications;
 create policy "Users can update own verification"
   on profile_verifications for update
   using (auth.uid() = user_id);

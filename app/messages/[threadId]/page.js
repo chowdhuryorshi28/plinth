@@ -14,6 +14,7 @@ export default function ChatDetailPage() {
   const supabase = createClient();
 
   const [user, setUser] = useState(undefined);
+  const [currentUserProfile, setCurrentUserProfile] = useState(null);
   const [thread, setThread] = useState(undefined);
   const [messages, setMessages] = useState([]);
   const [deal, setDeal] = useState(null);
@@ -41,7 +42,18 @@ export default function ChatDetailPage() {
   const lastTypingSentRef = useRef(0);
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => setUser(data?.user || null));
+    supabase.auth.getUser().then(({ data }) => {
+      const u = data?.user || null;
+      setUser(u);
+      if (u) {
+        supabase
+          .from("profiles")
+          .select("verification_status")
+          .eq("id", u.id)
+          .single()
+          .then(({ data: p }) => setCurrentUserProfile(p || null));
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -217,6 +229,11 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
 
   async function acceptOfferForCard(card) {
     if (!card.offer || (deal && !["completed", "cancelled"].includes(deal.status))) return;
+    if (currentUserProfile && currentUserProfile.verification_status !== "verified") {
+      window.alert("NID Verification Required: You must verify your National ID before accepting offers or placing orders. Please complete NID verification in your Profile.");
+      router.push("/profile#nid-verification-section");
+      return;
+    }
     const agentId = card.owner_id === thread.owner_id ? thread.helper_id : thread.owner_id;
     const { data, error } = await supabase.from("deals").insert({
       thread_id: thread.id, project_id: card.id,

@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "../../lib/supabase/client";
-import { Avatar, Pill, initials, SKILL_OPTIONS, IconStar, IconDot } from "../../components/ui";
+import { Avatar, Pill, initials, SKILL_OPTIONS, IconStar, IconDot, VerificationStatusBadge } from "../../components/ui";
+import NidVerificationManager from "../../components/NidVerificationManager";
 import ProfileCompleteness from "../../components/ProfileCompleteness";
 import VerifiedBadge from "../../components/VerifiedBadge";
 import PortfolioManager from "../../components/PortfolioManager";
@@ -139,7 +140,7 @@ export default function ProfilePage() {
       scrollToId("portfolio-section");
     } else if (key === "education") {
       scrollToId("education-section");
-    }
+    } else if (key === "nid" || key === "verification") { scrollToId("nid-verification-section"); }
   }
 
   if (!user || !profile) return <div className="max-w-3xl mx-auto px-5 py-16 text-inksoft">Loading{"\u2026"}</div>;
@@ -202,6 +203,7 @@ export default function ProfilePage() {
               <div className="flex flex-wrap items-center gap-3">
                 <h1 className="font-display font-extrabold text-[28px] text-ink break-words">{profile.display_name}</h1>
                 <VerifiedBadge verified={verified} />
+                <VerificationStatusBadge status={profile.verification_status || "unverified"} />
                 <button type="button" className={btnText}
                   onClick={() => { setDraftName(profile.display_name || ""); setEditingName(true); }}>
                   <Icon name="pencil" size={14} /> Edit name
@@ -305,6 +307,15 @@ export default function ProfilePage() {
 
       <div id="education-section">
         <EducationManager supabase={supabase} userId={user.id} onChange={setEducationCount} />
+      </div>
+
+      <div id="nid-verification-section">
+        <NidVerificationManager
+          supabase={supabase}
+          user={user}
+          profile={profile}
+          onProfileChange={setProfile}
+        />
       </div>
     </div>
   );

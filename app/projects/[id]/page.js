@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "../../../lib/supabase/client";
-import { Avatar, Pill, initials, StatusBadge } from "../../../components/ui";
+import { Avatar, Pill, initials, StatusBadge, IconShieldCheck } from "../../../components/ui";
 import { startOrOpenThread } from "../../../lib/chat";
 import { budgetLabel, negotiableLabel } from "../../../lib/format";
 import ReportButton from "../../../components/ReportButton";
@@ -748,6 +748,7 @@ function MessageButtons({ project, ownerName, router, supabase, onOfferSubmitted
 function OfferForm({ project, user, supabase, onOfferSubmitted }) {
   const router = useRouter();
   const [existingOffer, setExistingOffer] = useState(undefined);
+  const [agentProfile, setAgentProfile] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [amount, setAmount] = useState("");
   const [days, setDays] = useState("");
@@ -762,10 +763,24 @@ function OfferForm({ project, user, supabase, onOfferSubmitted }) {
       .eq("agent_id", user.id)
       .maybeSingle()
       .then(({ data }) => setExistingOffer(data || null));
-  }, []);
+
+    if (user?.id) {
+      supabase
+        .from("profiles")
+        .select("verification_status, verification_rejection_reason")
+        .eq("id", user.id)
+        .single()
+        .then(({ data }) => setAgentProfile(data || null));
+    }
+  }, [user?.id]);
 
   async function submitOffer(e) {
     e.preventDefault();
+    if (agentProfile && agentProfile.verification_status !== "verified") {
+      alert("NID Verification Required: You must verify your National ID before making an offer.");
+      router.push("/profile#nid-verification-section");
+      return;
+    }
     const amt = parseInt(amount, 10);
     const d = parseInt(days, 10);
     if (!amt || amt <= 0 || !d || d <= 0) return;
@@ -799,6 +814,40 @@ function OfferForm({ project, user, supabase, onOfferSubmitted }) {
   }
 
   if (existingOffer === undefined) return null;
+
+  // Gating: agent must be verified to make an offer
+  if (agentProfile && agentProfile.verification_status !== "verified") {
+    const isPending = agentProfile.verification_status === "pending";
+    const isRejected = agentProfile.verification_status === "rejected";
+    return (
+      <div className="border border-line rounded-[14px] bg-paperdim p-4 text-center space-y-2.5">
+        <div className="w-9 h-9 mx-auto rounded-full bg-amber-500/10 text-amber-600 flex items-center justify-center">
+          <IconShieldCheck size={18} />
+        </div>
+        <div className="font-display font-bold text-[14px] text-ink">
+          {isPending
+            ? "Verification Under Review"
+            : isRejected
+            ? "NID Verification Declined"
+            : "NID Verification Required to Bid"}
+        </div>
+        <p className="text-[12px] text-inksoft leading-relaxed max-w-xs mx-auto">
+          {isPending
+            ? "Your National ID is currently being inspected by admin. You will be able to make offers once verified."
+            : isRejected
+            ? `Your verification was declined (${agentProfile.verification_rejection_reason || "Check details"}). Please update your NID in profile.`
+            : "To protect our marketplace community, all agents must verify their National ID card before submitting offers."}
+        </p>
+        <button
+          type="button"
+          onClick={() => router.push("/profile#nid-verification-section")}
+          className={btnPrimary + " w-full h-9 text-[12.5px] mt-1"}
+        >
+          {isPending ? "View Status in Profile" : "Verify NID in Profile →"}
+        </button>
+      </div>
+    );
+  }
 
   if (existingOffer) {
     const statusLabel = {

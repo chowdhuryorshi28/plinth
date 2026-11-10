@@ -233,7 +233,17 @@ export default function AdminVerificationsPage() {
         </button>
       </div>
 
-      {error && <p className="text-[13px] text-red-500">{error}</p>}
+      {error && (
+        <div className="p-4 rounded-[8px] bg-red-500/10 border border-red-500/25 text-red-600 text-[13px] space-y-2">
+          <div className="font-semibold flex items-center gap-2">
+            <span>Database Setup Notice</span>
+          </div>
+          <p>{error}</p>
+          <div className="text-[12px] opacity-90 pt-1 border-t border-red-500/20">
+            To create the table, open your <strong>Supabase Dashboard ➔ SQL Editor</strong> and execute the script in <code className="bg-red-500/15 px-1.5 py-0.5 rounded font-mono">supabase/verifications.sql</code>.
+          </div>
+        </div>
+      )}
 
       {/* Tabs & Search */}
       <div className="flex items-center justify-between gap-4 flex-wrap border-b border-line pb-4">
