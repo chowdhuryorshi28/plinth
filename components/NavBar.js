@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "../lib/supabase/client";
+import { checkIsAdmin } from "../lib/admin";
 import { Avatar, PrimaryButton, IconPlus, IconMenu, IconX, IconBell, IconChat, initials } from "./ui";
 import { useOnline } from "../lib/presence";
 import Link from "next/link";
@@ -50,7 +51,7 @@ const [isAdmin, setIsAdmin] = useState(false);
   if (!user) { setProfile(null); setIsAdmin(false); return; }
     supabase.from("profiles").select("*").eq("id", user.id).single()
    .then(({ data }) => setProfile(data || null));
-    supabase.rpc("is_admin").then(({ data }) => setIsAdmin(data === true));
+    checkIsAdmin(supabase).then((ok) => setIsAdmin(ok));
   }, [user]);
 
   useEffect(() => {

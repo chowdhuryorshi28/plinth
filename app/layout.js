@@ -1,5 +1,6 @@
 import "./globals.css";
 import NavBar from "../components/NavBar";
+import VerificationBanner from "../components/VerificationBanner";
 import Footer from "../components/Footer";
 import ChatWidget from "../components/ChatWidget";
 import RegisterSW from "../components/RegisterSW";
@@ -32,6 +33,7 @@ export default function RootLayout({ children }) {
       <body className="min-h-screen flex flex-col font-sans">
         <PresenceProvider>
           <NavBar />
+          <VerificationBanner />
           <main className="flex-1">{children}</main>
           <Footer />
         <ChatWidget />

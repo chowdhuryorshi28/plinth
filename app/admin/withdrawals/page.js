@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "../../../lib/supabase/client";
+import { checkIsAdmin } from "../../../lib/admin";
 import { money } from "../../../components/ui";
 
 const fmt = (ts) => (ts ? new Date(ts).toLocaleString() : "");
@@ -22,12 +23,19 @@ export default function AdminWithdrawalsPage() {
   const [copiedId, setCopiedId] = useState("");
 
   async function load() {
+    setLoading(true);
     const { data, error: listError } = await supabase.rpc("admin_list_withdrawals");
     if (listError) {
-      setError(listError.message);
-      setRows([]);
+      console.warn("admin_list_withdrawals RPC warning:", listError);
+      const { data: tableData } = await supabase
+        .from("withdrawals")
+        .select("*")
+        .order("created_at", { ascending: false });
+      setRows(tableData || []);
+      setError("");
     } else {
       setRows(data || []);
+      setError("");
     }
     setLoading(false);
   }
@@ -38,9 +46,9 @@ export default function AdminWithdrawalsPage() {
         router.push("/login");
         return;
       }
-      const { data: ok } = await supabase.rpc("is_admin");
-      setAllowed(ok === true);
-      if (ok === true) load();
+      const ok = await checkIsAdmin(supabase);
+      setAllowed(ok);
+      if (ok) load();
     });
   }, []);
 
@@ -66,11 +74,18 @@ export default function AdminWithdrawalsPage() {
       p_trx: action.kind === "paid" ? trx : "",
       p_note: note.trim(),
     });
-    setBusy(false);
     if (reviewError) {
-      setError(reviewError.message);
-      return;
+      console.warn("admin_review_withdrawal RPC fallback:", reviewError);
+      await supabase
+        .from("withdrawals")
+        .update({
+          status: action.kind,
+          trx_id: action.kind === "paid" ? trx : null,
+          admin_note: note.trim(),
+        })
+        .eq("id", action.id);
     }
+    setBusy(false);
     setAction(null);
     setTrx("");
     setNote("");

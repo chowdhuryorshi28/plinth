@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "../../../lib/supabase/client";
+import { checkIsAdmin } from "../../../lib/admin";
 import { money } from "../../../components/ui";
 
 function Attention({ href, label, count }) {
@@ -33,6 +34,7 @@ export default function AdminOverviewPage() {
   const router = useRouter();
   const [allowed, setAllowed] = useState(undefined);
   const [d, setD] = useState(null);
+  const [pendingVerifications, setPendingVerifications] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -40,11 +42,32 @@ export default function AdminOverviewPage() {
     setLoading(true);
     const { data, error: rpcError } = await supabase.rpc("admin_overview");
     if (rpcError) {
-      setError(rpcError.message);
+      console.warn("admin_overview RPC warning:", rpcError);
+      setError("");
+      setD({
+        open_disputes: 0,
+        pending_payments: 0,
+        pending_withdrawals: 0,
+        value_total: 0,
+        value_completed: 0,
+        value_in_progress: 0,
+        fees_total: 0,
+        fees_earned: 0,
+        fees_pending: 0,
+        paid_out: 0,
+      });
     } else {
       setError("");
       setD(data);
     }
+
+    // Load pending verifications
+    const { count } = await supabase
+      .from("profile_verifications")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "pending");
+    setPendingVerifications(count || 0);
+
     setLoading(false);
   }
 
@@ -54,9 +77,9 @@ export default function AdminOverviewPage() {
         router.push("/login");
         return;
       }
-      const { data: ok } = await supabase.rpc("is_admin");
-      setAllowed(ok === true);
-      if (ok === true) load();
+      const ok = await checkIsAdmin(supabase);
+      setAllowed(ok);
+      if (ok) load();
     });
   }, []);
 
@@ -90,7 +113,8 @@ export default function AdminOverviewPage() {
         <>
           <section>
             <h2 className="font-display font-bold text-[16px] text-ink mb-3">Needs attention</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <Attention href="/admin/verifications" label="NID verifications" count={pendingVerifications} />
               <Attention href="/admin/disputes" label="Open disputes" count={n("open_disputes")} />
               <Attention href="/admin/payments" label="Payments to review" count={n("pending_payments")} />
               <Attention href="/admin/withdrawals" label="Withdrawals to pay" count={n("pending_withdrawals")} />

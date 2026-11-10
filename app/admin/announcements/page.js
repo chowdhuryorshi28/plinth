@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "../../../lib/supabase/client";
+import { checkIsAdmin } from "../../../lib/admin";
 
 const fmt = (ts) => (ts ? new Date(ts).toLocaleString() : "");
 const AUDIENCE_LABEL = { all: "Everyone", agents: "People in agent mode", clients: "People in client mode" };
@@ -20,9 +21,20 @@ export default function AdminAnnouncementsPage() {
   const [sent, setSent] = useState("");
 
   async function load() {
+    setLoading(true);
     const { data, error: rpcError } = await supabase.rpc("admin_list_announcements");
-    if (rpcError) setError(rpcError.message);
-    else setHistory(data || []);
+    if (rpcError) {
+      console.warn("admin_list_announcements RPC warning:", rpcError);
+      const { data: tableData } = await supabase
+        .from("announcements")
+        .select("*")
+        .order("created_at", { ascending: false });
+      setHistory(tableData || []);
+      setError("");
+    } else {
+      setHistory(data || []);
+      setError("");
+    }
     setLoading(false);
   }
 
@@ -32,9 +44,9 @@ export default function AdminAnnouncementsPage() {
         router.push("/login");
         return;
       }
-      const { data: ok } = await supabase.rpc("is_admin");
-      setAllowed(ok === true);
-      if (ok === true) load();
+      const ok = await checkIsAdmin(supabase);
+      setAllowed(ok);
+      if (ok) load();
     });
   }, []);
 

@@ -18,6 +18,9 @@ create table if not exists profiles (
   rating_sum integer default 0,
   rating_count integer default 0,
   completed_count integer default 0,
+  verification_status text default 'unverified',
+  verification_rejection_reason text,
+  verified_at timestamptz,
   created_at timestamptz default now()
 );
 
@@ -70,6 +73,34 @@ create policy "Users can insert their own projects"
 create policy "Owners can update their own projects"
   on projects for update
   using (auth.uid() = owner_id);
+
+-- PROFILE VERIFICATIONS (NID)
+create table if not exists profile_verifications (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid unique not null references profiles(id) on delete cascade,
+  nid_number text not null,
+  nid_front_path text not null,
+  nid_back_path text not null,
+  status text not null default 'pending', -- 'pending', 'verified', 'rejected'
+  rejection_reason text,
+  submitted_at timestamptz default now(),
+  reviewed_at timestamptz,
+  reviewed_by uuid references profiles(id)
+);
+
+alter table profile_verifications enable row level security;
+
+create policy "Users can view own verification"
+  on profile_verifications for select
+  using (auth.uid() = user_id);
+
+create policy "Users can insert own verification"
+  on profile_verifications for insert
+  with check (auth.uid() = user_id);
+
+create policy "Users can update own verification"
+  on profile_verifications for update
+  using (auth.uid() = user_id);
 
 -- ============================================================
 -- That's it for now. Threads (chat) and deals tables come in the

@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "../../lib/supabase/client";
-import { PrimaryButton, CATEGORIES } from "../../components/ui";
+import { PrimaryButton, SecondaryButton, CATEGORIES, IconShieldCheck } from "../../components/ui";
 import { BD_DISTRICTS } from "../../lib/districts";
 
 const MAX_IMAGES = 3;
@@ -49,6 +49,7 @@ export default function PostProjectPage() {
   const supabase = createClient();
   const router = useRouter();
   const [user, setUser] = useState(undefined);
+  const [profile, setProfile] = useState(null);
   const [form, setForm] = useState({
     title: "", category: "3D Rendering", description: "", tasks: "", software: "",
     location: "", deadline: "", hours: "", budgetMin: "", budgetMax: "", negotiable: "",
@@ -59,7 +60,18 @@ export default function PostProjectPage() {
   const [submitError, setSubmitError] = useState("");
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => setUser(data.user || null));
+    supabase.auth.getUser().then(({ data }) => {
+      const u = data.user || null;
+      setUser(u);
+      if (u) {
+        supabase
+          .from("profiles")
+          .select("verification_status, verification_rejection_reason")
+          .eq("id", u.id)
+          .single()
+          .then(({ data: p }) => setProfile(p || null));
+      }
+    });
   }, []);
 
   const update = (key, value) => {
@@ -181,6 +193,36 @@ export default function PostProjectPage() {
       <div className="max-w-md mx-auto px-5 py-16 text-center">
         <p className="text-[14.5px] text-inksoft mb-5">You need to be logged in to post a project.</p>
         <PrimaryButton onClick={() => router.push("/login")}>Log in</PrimaryButton>
+      </div>
+    );
+  }
+
+  if (profile && profile.verification_status !== "verified") {
+    const isPending = profile.verification_status === "pending";
+    const isRejected = profile.verification_status === "rejected";
+    return (
+      <div className="max-w-md mx-auto px-5 py-16 text-center space-y-4">
+        <div className={`w-14 h-14 mx-auto rounded-full flex items-center justify-center ${
+          isPending ? "bg-amber-500/15 text-amber-600" : isRejected ? "bg-red-500/15 text-red-600" : "bg-accent/15 text-accent"
+        }`}>
+          <IconShieldCheck size={30} />
+        </div>
+        <h2 className="font-display font-extrabold text-[22px] text-ink">
+          {isPending ? "Verification Under Review" : "Account Verification Required"}
+        </h2>
+        <p className="text-[14px] text-inksoft leading-relaxed">
+          {isPending
+            ? "Your National ID (NID) submission is currently under review by our admin team. Once approved, you will be able to post projects."
+            : isRejected
+            ? `Your previous NID verification was declined (${profile.verification_rejection_reason || "Check details"}). Please update and re-submit your NID.`
+            : "To protect our marketplace community, all users must verify their identity with a National ID (NID) card before posting projects."}
+        </p>
+        <div className="pt-2 flex justify-center gap-3">
+          <PrimaryButton onClick={() => router.push("/verify")}>
+            {isPending ? "Check Verification Status" : "Verify with NID Now"}
+          </PrimaryButton>
+          <SecondaryButton onClick={() => router.push("/")}>Back to Home</SecondaryButton>
+        </div>
       </div>
     );
   }

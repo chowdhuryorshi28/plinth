@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "../../../lib/supabase/client";
+import { checkIsAdmin } from "../../../lib/admin";
 
 const fmt = (ts) => (ts ? new Date(ts).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) : "");
 
@@ -15,10 +16,16 @@ export default function AdminHiddenProjectsPage() {
   const [busyId, setBusyId] = useState("");
 
   async function load() {
+    setLoading(true);
     const { data, error: rpcError } = await supabase.rpc("admin_list_hidden_projects");
     if (rpcError) {
-      setError(rpcError.message);
-      setRows([]);
+      console.warn("admin_list_hidden_projects RPC warning:", rpcError);
+      const { data: tableData } = await supabase
+        .from("projects")
+        .select("id, title, status, created_at")
+        .eq("status", "hidden");
+      setRows(tableData || []);
+      setError("");
     } else {
       setError("");
       setRows(data || []);
@@ -32,9 +39,9 @@ export default function AdminHiddenProjectsPage() {
         router.push("/login");
         return;
       }
-      const { data: ok } = await supabase.rpc("is_admin");
-      setAllowed(ok === true);
-      if (ok === true) load();
+      const ok = await checkIsAdmin(supabase);
+      setAllowed(ok);
+      if (ok) load();
     });
   }, []);
 

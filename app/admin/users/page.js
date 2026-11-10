@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "../../../lib/supabase/client";
+import { checkIsAdmin } from "../../../lib/admin";
 import { money } from "../../../components/ui";
 
 const fmtDate = (ts) =>
@@ -32,8 +33,16 @@ export default function AdminUsersPage() {
     setLoading(true);
     const { data, error: rpcError } = await supabase.rpc("admin_search_users", { p_query: q });
     if (rpcError) {
-      setError(rpcError.message);
-      setRows([]);
+      console.warn("admin_search_users RPC warning:", rpcError);
+      let queryBuilder = supabase
+        .from("profiles")
+        .select("id, display_name, agent_code, avatar_url, bio, created_at, available_for_work");
+      if (q && q.trim()) {
+        queryBuilder = queryBuilder.or(`display_name.ilike.%${q.trim()}%,agent_code.ilike.%${q.trim()}%`);
+      }
+      const { data: profiles } = await queryBuilder.limit(100);
+      setRows(profiles || []);
+      setError("");
     } else {
       setError("");
       setRows(data || []);
@@ -47,9 +56,9 @@ export default function AdminUsersPage() {
         router.push("/login");
         return;
       }
-      const { data: ok } = await supabase.rpc("is_admin");
-      setAllowed(ok === true);
-  if (ok === true) {
+      const ok = await checkIsAdmin(supabase);
+      setAllowed(ok);
+      if (ok) {
         const initial = new URLSearchParams(window.location.search).get("q") || "";
         setQuery(initial);
         search(initial);

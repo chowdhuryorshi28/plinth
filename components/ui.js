@@ -133,3 +133,38 @@ export const IconChat = (p) => (
     <path d="M3 7l9 6 9-6" />
   </Icon>
 );
+
+export const IconShieldCheck = (p) => (
+  <Icon {...p}>
+    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+    <path d="m9 12 2 2 4-4" />
+  </Icon>
+);
+
+export function VerifiedBadge({ size = 14, showLabel = true, className = "" }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full ${className}`}
+      title="NID Verified Account"
+    >
+      <IconShieldCheck size={size} className="text-emerald-500 shrink-0" />
+      {showLabel && <span>Verified</span>}
+    </span>
+  );
+}
+
+export function VerificationStatusBadge({ status, className = "" }) {
+  const map = {
+    verified: { label: "Verified", cls: "bg-emerald-500/10 text-emerald-600 border-emerald-500/20", icon: true },
+    pending: { label: "Pending Review", cls: "bg-amber-500/10 text-amber-600 border-amber-500/20" },
+    rejected: { label: "Rejected", cls: "bg-red-500/10 text-red-600 border-red-500/20" },
+    unverified: { label: "Unverified", cls: "bg-paperdim text-inksoft border-line" },
+  };
+  const s = map[status] || map.unverified;
+  return (
+    <span className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full border ${s.cls} ${className}`}>
+      {s.icon && <IconShieldCheck size={12} className="text-emerald-500 shrink-0" />}
+      <span>{s.label}</span>
+    </span>
+  );
+}

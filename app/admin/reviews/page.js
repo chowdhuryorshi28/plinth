@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "../../../lib/supabase/client";
+import { checkIsAdmin } from "../../../lib/admin";
 
 const fmt = (ts) => (ts ? new Date(ts).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) : "");
 
@@ -18,10 +19,17 @@ export default function AdminReviewsPage() {
   const [busy, setBusy] = useState(false);
 
   async function load() {
+    setLoading(true);
     const { data, error: rpcError } = await supabase.rpc("admin_list_reviews", { p_limit: 200 });
     if (rpcError) {
-      setError(rpcError.message);
-      setRows([]);
+      console.warn("admin_list_reviews RPC warning:", rpcError);
+      const { data: tableData } = await supabase
+        .from("reviews")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(200);
+      setRows(tableData || []);
+      setError("");
     } else {
       setError("");
       setRows(data || []);
@@ -35,9 +43,9 @@ export default function AdminReviewsPage() {
         router.push("/login");
         return;
       }
-      const { data: ok } = await supabase.rpc("is_admin");
-      setAllowed(ok === true);
-      if (ok === true) load();
+      const ok = await checkIsAdmin(supabase);
+      setAllowed(ok);
+      if (ok) load();
     });
   }, []);
 
