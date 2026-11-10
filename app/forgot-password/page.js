@@ -23,8 +23,10 @@ export default function ForgotPasswordPage() {
 
     setLoading(true);
 
-    // Call Supabase resetPasswordForEmail
-    const redirectUrl = `${window.location.origin}/auth/callback?next=/reset-password`;
+    // Always use the production URL so the reset link goes to the live site,
+    // not localhost (window.location.origin returns localhost in local dev).
+    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || window.location.origin;
+    const redirectUrl = `${siteUrl}/auth/callback?next=/reset-password`;
     const { error: resetError } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
       redirectTo: redirectUrl,
     });
