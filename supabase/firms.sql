@@ -317,7 +317,7 @@ begin
     values (
       v_profile_id,
       'Congratulations! Your firm account (' || coalesce(v_company_name, '') || ') has been verified. You now have full access.',
-      '/firm'
+      '/profile'
     );
   else
     if p_reason is null or trim(p_reason) = '' then
@@ -354,11 +354,50 @@ begin
     values (
       v_profile_id,
       'Your firm verification was not approved: ' || trim(p_reason) || '. Please update your company profile.',
-      '/firm'
+      '/profile'
     );
   end if;
 end;
 $$;
+
+-- 9. Helper RPC: Notify admins and the firm when a firm verification is requested
+create or replace function notify_firm_verification_request(
+  p_firm_name text,
+  p_firm_user_id uuid
+) returns void language plpgsql security definer as $$
+declare
+  r record;
+begin
+  -- 1. Notify all admin users
+  for r in
+    select id from auth.users
+    where email in ('screwedone7@gmail.com', '2109026.doa.ruet@gmail.com')
+       or raw_user_meta_data->>'role' = 'admin'
+    union
+    select id from profiles
+    where display_name ilike '%admin%' or agent_code ilike 'AG-ADMIN%'
+  loop
+    insert into notifications (user_id, message, link)
+    values (
+      r.id,
+      'New firm verification request: "' || p_firm_name || '" submitted their company profile for review.',
+      '/admin/firms'
+    );
+  end loop;
+
+  -- 2. Notify the firm itself
+  insert into notifications (user_id, message, link)
+  values (
+    p_firm_user_id,
+    'Your firm account ("' || p_firm_name || '") has been submitted for review. Admin will inspect your details.',
+    '/profile'
+  );
+end;
+$$;
+
+grant execute on function notify_firm_verification_request to authenticated, anon;
+grant execute on function admin_list_firms to authenticated, service_role;
+grant execute on function admin_review_firm to authenticated, service_role;
 
 -- ============================================================
 -- Check query to verify setup

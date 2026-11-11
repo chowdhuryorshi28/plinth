@@ -222,6 +222,16 @@ export default function SignupPage() {
         setLoading(false);
         return;
       }
+
+      // Notify admin and firm about the verification request
+      try {
+        await supabase.rpc("notify_firm_verification_request", {
+          p_firm_name: companyName.trim(),
+          p_firm_user_id: user.id,
+        });
+      } catch (e) {
+        console.warn("RPC notify_firm_verification_request warning:", e);
+      }
     }
 
     // Step 5: Send welcome email (non-blocking)
@@ -243,7 +253,7 @@ export default function SignupPage() {
 
     // Step 6: Route to destination
     if (role === "firm") {
-      router.push("/firm");
+      router.push("/profile");
     } else {
       router.push("/dashboard");
     }

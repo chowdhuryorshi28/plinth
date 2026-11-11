@@ -153,15 +153,7 @@ export default function NavBar() {
                 <IconPlus size={15} /> Post a Project
               </PrimaryButton>
 
-              {profile?.account_type === "firm" && (
-                <Link
-                  href="/firm"
-                  className="relative text-[14px] text-inksoft hover:text-ink px-2.5 py-1.5 rounded-[4px] hover:bg-white/[0.04] transition-all duration-200 ease-out group"
-                >
-                  Firm
-                  <span className="absolute bottom-0.5 left-2.5 right-2.5 h-[1.5px] bg-accent scale-x-0 group-hover:scale-x-100 transition-transform duration-200 ease-out origin-left" />
-                </Link>
-              )}
+
 
               <Link
                 href="/agents"
@@ -325,9 +317,7 @@ export default function NavBar() {
           <Link href="/" onClick={() => setMobileOpen(false)}>Discover</Link>
           {user ? (
             <>
-              {profile?.account_type === "firm" && (
-                <Link href="/firm" onClick={() => setMobileOpen(false)}>Firm</Link>
-              )}
+
               <Link href="/post" onClick={() => setMobileOpen(false)}>Post a Project</Link>
               <Link href="/agents" onClick={() => setMobileOpen(false)}>Find Agents</Link>
               <Link href="/dashboard" onClick={() => setMobileOpen(false)}>Dashboard</Link>

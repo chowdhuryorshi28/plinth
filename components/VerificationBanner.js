@@ -23,7 +23,7 @@ export default function VerificationBanner() {
     });
   }, []);
 
-  if (!profile || dismissed || profile.account_type === "firm") return null;
+  if (!profile || dismissed) return null;
 
   const status = profile.verification_status || "unverified";
   if (status === "verified") return null;
