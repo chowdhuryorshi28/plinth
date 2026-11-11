@@ -47,6 +47,10 @@ create table if not exists firms (
 create index if not exists idx_firms_profile_id on firms(profile_id);
 create index if not exists idx_firms_status on firms(verification_status);
 
+-- Grant table permissions to authenticated, anon and service_role
+grant all on table firms to authenticated, service_role;
+grant select on table firms to anon;
+
 -- 3. Ensure audit_logs table exists for administrative auditing
 create table if not exists audit_logs (
   id uuid primary key default gen_random_uuid(),
@@ -57,6 +61,8 @@ create table if not exists audit_logs (
   details text,
   created_at timestamptz default now()
 );
+
+grant all on table audit_logs to authenticated, service_role;
 
 alter table audit_logs enable row level security;
 
