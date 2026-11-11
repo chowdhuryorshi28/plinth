@@ -83,7 +83,7 @@ export default function MessagesPage() {
           const otherName = isOwner ? t.helper?.display_name : t.owner?.display_name;
           const otherAvatar = isOwner ? t.helper?.avatar_url : t.owner?.avatar_url;
           const previewText = t.lastMsg
-            ? (t.lastMsg.content || (t.lastMsg.project_id ? "📁 Shared a project" : t.lastMsg.file_name ? "📎 " + t.lastMsg.file_name : ""))
+            ? (t.lastMsg.content || (t.lastMsg.project_id ? "Shared a project" : t.lastMsg.file_name ? "Attached: " + t.lastMsg.file_name : ""))
             : "No messages yet";
 
           return (

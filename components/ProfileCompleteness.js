@@ -46,7 +46,7 @@ export default function ProfileCompleteness({ profile, portfolioCount = 0, educa
   const items = [
     { key: "photo", label: "Profile photo", points: 10, done: hasPhoto, hint: "Add a profile photo" },
     { key: "email", label: "Email verified", points: 10, done: !!profile?.email_verified, hint: "Confirm your email address" },
-    { key: "identity", label: "Identity card (NID or Student ID)", points: 20, done: hasIdCard, hint: "Upload NID or Student ID (+20%)" },
+    { key: "identity", label: "Identity card (NID or Student ID)", points: 20, done: hasIdCard, hint: "Upload NID or Student ID" },
     { key: "headline", label: "Headline", points: 10, done: !!(profile?.specialty || "").trim(), hint: "Say what you specialise in" },
     { key: "bio", label: "About you (30+ characters)", points: 10, done: (profile?.bio || "").trim().length >= 30, hint: "Write a short bio" },
     { key: "skills", label: "At least 2 skills", points: 15, done: skills >= 2, hint: skills === 1 ? "Add 1 more skill" : "Add 2 skills" },

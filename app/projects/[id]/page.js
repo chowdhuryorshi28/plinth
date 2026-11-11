@@ -353,7 +353,7 @@ export default function ProjectDetailPage() {
                       rel="noopener noreferrer"
                       className="border border-line rounded-[10px] bg-paperdim hover:border-accent p-4 flex flex-col items-center justify-center text-center transition-colors group"
                     >
-                      <span className="text-[22px] mb-1.5" aria-hidden="true">📄</span>
+                      <span className="w-8 h-8 rounded-full bg-paperdim flex items-center justify-center text-accent mb-1.5"><Icon name="doc" size={18} /></span>
                       <span className="text-[12px] font-medium text-inksoft group-hover:text-ink truncate w-full px-1">{f.file_name}</span>
                     </a>
                   );
@@ -850,7 +850,7 @@ function OfferForm({ project, user, supabase, onOfferSubmitted }) {
           onClick={() => router.push("/profile#nid-verification-section")}
           className={btnPrimary + " w-full h-9 text-[12.5px] mt-1"}
         >
-          {isPending ? "View Status in Profile" : "Verify Identity in Profile (+20%)"}
+          {isPending ? "View Status in Profile" : "Verify Identity in Profile"}
         </button>
       </div>
     );
@@ -861,7 +861,7 @@ function OfferForm({ project, user, supabase, onOfferSubmitted }) {
       pending: "Offer sent — waiting for a response",
       shortlisted: "You've been shortlisted!",
       declined: "This offer wasn't selected",
-      accepted: "Your offer was accepted 🎉",
+      accepted: "Your offer was accepted",
     }[existingOffer.status];
 
     return (
@@ -874,7 +874,7 @@ function OfferForm({ project, user, supabase, onOfferSubmitted }) {
         </div>
         {(existingOffer.status === "shortlisted" || existingOffer.status === "accepted") && (
           <button onClick={goToChat} className={btnPrimary + " w-full h-9 text-[13px] mt-2"}>
-            💬 Go to chat
+            Go to chat
           </button>
         )}
       </div>
@@ -1110,7 +1110,7 @@ function OffersList({ project, router, supabase, activeOffer, pinnedOfferId, onH
                 onClick={() => startChat(o.agent_id)}
                 className="btn-press w-full inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-[8px] bg-ink text-paper hover:bg-accent hover:text-paper text-[12.5px] font-medium transition-colors"
               >
-                <span aria-hidden="true">💬</span> Open Chat
+                Open Chat
               </button>
             )}
             {o.status === "declined" && (

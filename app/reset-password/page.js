@@ -158,7 +158,7 @@ export default function ResetPasswordPage() {
       ) : !sessionReady ? (
         <div className="border border-line rounded-[8px] bg-surface p-6 text-center space-y-4">
           <div className="w-12 h-12 mx-auto rounded-full bg-amber-500/10 text-amber-600 flex items-center justify-center text-[20px]">
-            ⚠️
+            Warning:
           </div>
           <h2 className="font-display font-bold text-[17px] text-ink">Invalid or Expired Link</h2>
           <p className="text-[13.5px] text-inksoft leading-relaxed">

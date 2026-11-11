@@ -47,7 +47,7 @@ export default function VerificationBanner() {
           <span>
             {status === "unverified" && (
               <>
-                <strong>Identity Verification:</strong> Upload your National ID or Student ID card in your profile (+20% completeness) to verify your account and unlock unlimited projects.
+                <strong>Identity Verification:</strong> Upload your National ID or Student ID card in your profile to verify your account and unlock unlimited projects.
               </>
             )}
             {status === "pending" && (
@@ -70,7 +70,7 @@ export default function VerificationBanner() {
               status === "rejected" ? "text-red-700" : status === "pending" ? "text-amber-800" : "text-accent"
             }`}
           >
-            {status === "unverified" ? "Verify Identity (+20%) →" : status === "pending" ? "View Status →" : "Re-submit ID →"}
+            {status === "unverified" ? "Verify Identity →" : status === "pending" ? "View Status →" : "Re-submit ID →"}
           </Link>
           <button
             type="button"

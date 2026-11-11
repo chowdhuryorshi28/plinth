@@ -102,7 +102,7 @@ export default function AgentPublicProfilePage() {
 
         {!isSelf && (
           <PrimaryButton onClick={messageAgent} disabled={starting}>
-            {starting ? "Starting…" : "💬 Message"}
+            {starting ? "Starting…" : "Message"}
           </PrimaryButton>
         )}
       </div>

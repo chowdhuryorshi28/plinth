@@ -227,7 +227,7 @@ export default function PostProjectPage() {
         </p>
         <div className="pt-2 flex justify-center gap-3">
           <PrimaryButton onClick={() => router.push("/profile#nid-verification-section")}>
-            {isPending ? "Check Status in Profile" : "Verify Identity in Profile (+20%)"}
+            {isPending ? "Check Status in Profile" : "Verify Identity in Profile"}
           </PrimaryButton>
           <SecondaryButton onClick={() => router.push("/")}>Back to Home</SecondaryButton>
         </div>
@@ -242,9 +242,9 @@ export default function PostProjectPage() {
 
       {postedCount === 0 && profile && profile.verification_status !== "verified" && (
         <div className="mb-6 p-3.5 rounded-[8px] bg-accent/10 border border-accent/20 text-ink text-[12.5px] flex items-center justify-between gap-3 flex-wrap">
-          <span>💡 <strong>Free first project:</strong> You can post your 1st project without verification. Subsequent posts will require National ID or Student ID verification.</span>
+          <span><strong>First project free:</strong> You can post your 1st project without verification. Subsequent posts will require National ID or Student ID verification.</span>
           <button type="button" onClick={() => router.push("/profile#nid-verification-section")} className="underline font-semibold text-accent hover:opacity-80 shrink-0">
-            Verify ID now (+20%) →
+            Verify ID now →
           </button>
         </div>
       )}

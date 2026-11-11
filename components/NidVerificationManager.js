@@ -219,7 +219,7 @@ export default function NidVerificationManager({
         console.warn("Email alert skipped or failed:", emailErr);
       }
 
-      setSuccessNotice("Identity card submitted successfully! Our team is reviewing it. Your profile completeness is updated (+20%).");
+      setSuccessNotice("Identity card submitted successfully! Our team is reviewing it.");
       setIsEditing(false);
       setCardFile(null);
       await loadRecord();
@@ -244,9 +244,6 @@ export default function NidVerificationManager({
                 Identity Verification
               </h2>
               <VerificationStatusBadge status={currentStatus} />
-              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-accent/10 text-accent font-semibold">
-                +20% Profile Score
-              </span>
             </div>
             <p className="text-[13px] text-inksoft mt-0.5">
               Submit a photo of your National ID or Student ID to verify your profile with a tick mark.
@@ -287,7 +284,7 @@ export default function NidVerificationManager({
       {tableMissing && (
         <div className="p-4 rounded-[10px] bg-amber-500/10 border border-amber-500/30 text-amber-800 text-[13px] space-y-2">
           <div className="font-semibold flex items-center gap-2">
-            <span>⚠️ Database Table Setup Needed</span>
+            <span>Database Table Setup Needed</span>
           </div>
           <p>
             Please execute the SQL script in <code className="bg-amber-500/20 px-1 py-0.5 rounded font-mono">supabase/verifications.sql</code> in your{" "}
@@ -310,7 +307,7 @@ export default function NidVerificationManager({
                     Verified Profile
                   </span>
                   <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-emerald-600 bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded-full">
-                    <span>✓</span> Verified Tick
+                    Verified Account
                   </span>
                 </div>
                 <p className="text-[13px] text-inksoft mt-0.5">
@@ -361,9 +358,6 @@ export default function NidVerificationManager({
                   <h3 className="font-display font-bold text-[16px] text-amber-900">
                     ID Document Under Review
                   </h3>
-                  <span className="text-[11px] font-semibold text-amber-700 bg-amber-500/15 px-2 py-0.5 rounded-full">
-                    +20% Added to Profile
-                  </span>
                 </div>
                 <p className="text-[13px] text-inksoft mt-1 leading-relaxed">
                   Your National ID / Student ID card photo is currently being reviewed by admin.
@@ -432,7 +426,7 @@ export default function NidVerificationManager({
                     : "border-line text-inksoft hover:border-ink hover:text-ink bg-paper"
                 }`}
               >
-                <span>🪪</span> National ID (NID)
+                <Icon name="shield" size={14} /> National ID (NID)
               </button>
               <button
                 type="button"
@@ -443,7 +437,7 @@ export default function NidVerificationManager({
                     : "border-line text-inksoft hover:border-ink hover:text-ink bg-paper"
                 }`}
               >
-                <span>🎓</span> Student ID Card
+                <Icon name="cap" size={14} /> Student ID Card
               </button>
             </div>
             <p className="text-[11.5px] text-inksoft mt-1.5">
@@ -497,7 +491,7 @@ export default function NidVerificationManager({
                   Click or drag to upload {cardType === "student_id" ? "Student ID" : "NID"} photo
                 </span>
                 <span className="text-[11.5px] text-inksoft mt-1">
-                  JPG, PNG, or WEBP up to 8 MB · Fulfills 20% profile completeness
+                  JPG, PNG, or WEBP up to 8 MB
                 </span>
               </div>
             )}
@@ -532,7 +526,7 @@ export default function NidVerificationManager({
               className={btnPrimary + " h-11 px-5"}
             >
               <Icon name="check" size={16} />
-              {submitting ? "Uploading & Submitting…" : "Submit ID Card (+20%)"}
+              {submitting ? "Uploading & Submitting…" : "Submit ID Card"}
             </button>
 
             {isEditing && (

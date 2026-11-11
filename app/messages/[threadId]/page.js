@@ -355,7 +355,7 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
                       <span className="text-[10px] text-inksoft shrink-0">{fmtListTime(t.lastMsg?.created_at)}</span>
                     </div>
                     <div className="text-[11px] text-inksoft truncate mt-0.5">
-                      {t.lastMsg ? (t.lastMsg.content || (t.lastMsg.project_id ? "📁 Shared a project" : t.lastMsg.file_name ? "📎 " + t.lastMsg.file_name : "")) : "No messages yet"}
+                      {t.lastMsg ? (t.lastMsg.content || (t.lastMsg.project_id ? "Shared a project" : t.lastMsg.file_name ? "Attached: " + t.lastMsg.file_name : "")) : "No messages yet"}
                     </div>
                   </div>
                 </button>
@@ -423,7 +423,7 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
                         ) : (
                           <a href={fileUrl} target="_blank" rel="noopener noreferrer"
                             className={`flex items-center gap-2 px-4 py-2.5 rounded-[8px] text-[13px] ${mine ? "bg-ink text-paper rounded-br-[2px]" : "bg-paperdim text-ink rounded-bl-[2px]"}`}>
-                            📄 <span className="truncate">{m.file_name}</span>
+                            <span className="truncate">{m.file_name}</span>
                           </a>
                         )
                       ) : (
@@ -473,7 +473,7 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
                   Replying to {replyingTo.sender_id === user.id ? "yourself" : otherName}
                 </div>
                 <div className="text-[12px] text-inksoft truncate">
-                  {replyingTo.content || (replyingTo.file_name ? "📎 " + replyingTo.file_name : "a message")}
+                  {replyingTo.content || (replyingTo.file_name ? "Attached: " + replyingTo.file_name : "a message")}
                 </div>
               </div>
               <button onClick={() => setReplyingTo(null)} className="shrink-0 text-inksoft hover:text-ink text-[14px]">✕</button>
@@ -579,7 +579,7 @@ if (card.missing) {
     <div className="w-72 rounded-[8px] border border-line bg-surface overflow-hidden">
       <button onClick={onClick} className="tick card-lift text-left w-full block">
         <div className="px-3 pt-2.5 pb-1.5 text-[10.5px] font-mono text-inksoft uppercase tracking-wide">
-          📁 Re: this project
+          Re: this project
         </div>
         {card.imageUrl && (
           <img src={card.imageUrl} alt={card.title} className="w-full h-28 object-cover" />
@@ -696,7 +696,7 @@ function MessageRow({ m, mine, allMessages, onReply, children }) {
             <div className="mb-1 px-2.5 py-1.5 rounded-[6px] bg-paperdim/70 border-l-2 border-accent text-[11px] text-inksoft">
               {repliedMsg.content
                 ? (repliedMsg.content.length > 60 ? repliedMsg.content.slice(0, 60) + "…" : repliedMsg.content)
-                : repliedMsg.file_name ? "📎 " + repliedMsg.file_name : "a message"}
+                : repliedMsg.file_name ? "Attached: " + repliedMsg.file_name : "a message"}
             </div>
           )}
           {children}

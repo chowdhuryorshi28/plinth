@@ -233,7 +233,7 @@ export default function ChatWidget() {
             ) : (
               <span className="text-[13.5px] font-medium text-ink">Messages</span>
             )}
-            <button onClick={() => setOpen(false)} className="ml-auto text-inksoft hover:text-ink text-[15px]">✕</button>
+            <button onClick={() => setOpen(false)} className="ml-auto text-inksoft hover:text-ink text-[16px]">×</button>
           </div>
 
           {!activeThread ? (
@@ -254,7 +254,7 @@ export default function ChatWidget() {
                         <span className="text-[9.5px] text-inksoft shrink-0">{fmtListTime(t.lastMsg?.created_at)}</span>
                       </div>
                       <div className="text-[11px] text-inksoft truncate mt-0.5">
-                        {t.lastMsg ? (t.lastMsg.content || (t.lastMsg.project_id ? "📁 Shared a project" : t.lastMsg.file_name ? "📎 " + t.lastMsg.file_name : "")) : "No messages yet"}
+                        {t.lastMsg ? (t.lastMsg.content || (t.lastMsg.project_id ? "Shared a project" : t.lastMsg.file_name ? "Attached: " + t.lastMsg.file_name : "")) : "No messages yet"}
                       </div>
                     </div>
                   </button>
@@ -286,7 +286,7 @@ export default function ChatWidget() {
                         ) : (
                           <a href={fileUrl} target="_blank" rel="noopener noreferrer"
                             className={`flex items-center gap-1.5 max-w-[80%] px-3 py-1.5 rounded-[7px] text-[12px] ${mine ? "bg-ink text-paper rounded-br-[2px]" : "bg-paperdim text-ink rounded-bl-[2px]"}`}>
-                            📄 <span className="truncate">{m.file_name}</span>
+                            <span className="truncate">{m.file_name}</span>
                           </a>
                         )
                       ) : (
@@ -327,7 +327,7 @@ export default function ChatWidget() {
                   onChange={(e) => { if (e.target.files[0]) sendFile(e.target.files[0]); e.target.value = ""; }}
                 />
                 <label htmlFor="widgetFileInput" className="shrink-0 w-9 h-9 rounded-full border border-line flex items-center justify-center cursor-pointer text-inksoft hover:text-ink hover:border-ink text-[15px]">
-                  📎
+                  Attach
                 </label>
                 <input
                   value={text}
@@ -354,7 +354,7 @@ export default function ChatWidget() {
         onClick={() => setOpen((o) => !o)}
         className="btn-press relative w-14 h-14 rounded-full bg-ink text-paper flex items-center justify-center text-[22px] shadow-xl hover:bg-accent"
       >
-        {open ? "✕" : "💬"}
+        {open ? "Close" : "Chat"}
         {!open && unreadCount > 0 && (
           <span className="absolute -top-1 -right-1 bg-accent text-white text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center">
             {unreadCount > 9 ? "9+" : unreadCount}

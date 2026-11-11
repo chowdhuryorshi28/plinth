@@ -165,7 +165,7 @@ begin
     insert into notifications (user_id, message, link)
     values (
       v_user_id,
-      '🎉 Your Identity verification (NID / Student ID) has been approved! Your profile is verified with a tick mark and full access.',
+      'Your Identity verification (NID / Student ID) has been approved! Your profile is verified with a tick mark and full access.',
       '/profile'
     );
   else

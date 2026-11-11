@@ -146,7 +146,7 @@ export default function AdminVerificationsPage() {
 
       // Send notification
       const notifMsg = isApprove
-        ? "🎉 Your NID verification has been approved! Your account is now verified to post projects and accept work."
+        ? "Your identity verification has been approved! Your account is now verified to post projects and accept work."
         : `Your NID verification was not approved: ${rejectReason.trim()}. Please re-submit your documents.`;
 
       await supabase.from("notifications").insert({
@@ -385,7 +385,7 @@ export default function AdminVerificationsPage() {
                     onClick={() => copyNid(item.nid_number)}
                     className="text-[11.5px] text-accent font-medium hover:underline"
                   >
-                    {copiedNid === item.nid_number ? "✓ Copied" : "Copy NID"}
+                    {copiedNid === item.nid_number ? "Copied" : "Copy NID"}
                   </button>
                 </div>
 
@@ -462,7 +462,7 @@ export default function AdminVerificationsPage() {
                       onClick={() => setActionModal({ item, type: "approve" })}
                       className="btn-press bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-[13px] px-4 py-2 rounded-[4px]"
                     >
-                      ✓ Verify Account
+                      Verify Account
                     </button>
                   )}
                   {item.status !== "rejected" && (
@@ -474,7 +474,7 @@ export default function AdminVerificationsPage() {
                       }}
                       className="btn-press bg-red-600 hover:bg-red-700 text-white font-medium text-[13px] px-4 py-2 rounded-[4px]"
                     >
-                      ✕ Reject Account
+                      Reject Account
                     </button>
                   )}
                 </div>
