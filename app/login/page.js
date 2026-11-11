@@ -52,6 +52,22 @@ export default function LoginPage() {
 
     setLoading(false);
     if (error) { setError(error.message); return; }
+
+    const { data: authData } = await supabase.auth.getUser();
+    if (authData?.user) {
+      const { data: prof } = await supabase
+        .from("profiles")
+        .select("account_type")
+        .eq("id", authData.user.id)
+        .maybeSingle();
+
+      if (prof?.account_type === "firm") {
+        router.push("/firm");
+        router.refresh();
+        return;
+      }
+    }
+
     router.push("/admin");
     router.refresh();
   };

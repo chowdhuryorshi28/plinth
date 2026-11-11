@@ -8,6 +8,7 @@ import { checkIsAdmin } from "../lib/admin";
 const TABS = [
   { href: "/admin/overview", label: "Overview" },
   { href: "/admin/verifications", label: "Verifications" },
+  { href: "/admin/firms", label: "Firms" },
   { href: "/admin/payments", label: "Payments" },
   { href: "/admin/withdrawals", label: "Withdrawals" },
   { href: "/admin/balances", label: "Balances" },
