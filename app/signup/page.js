@@ -186,7 +186,7 @@ export default function SignupPage() {
       display_name: profileDisplayName,
       account_type: role, // 'student' | 'client' | 'firm'
       skills: role === "student" ? skills : [],
-      verification_status: role === "firm" ? "pending" : "unverified",
+      verification_status: "unverified",
     });
 
     if (profileError) {
@@ -218,7 +218,9 @@ export default function SignupPage() {
       });
 
       if (firmError) {
-        console.warn("Firm table insert warning:", firmError);
+        setGeneralError("Could not create firm details: " + (firmError.message || "Database table error. Please make sure supabase/firms.sql was executed in Supabase."));
+        setLoading(false);
+        return;
       }
     }
 

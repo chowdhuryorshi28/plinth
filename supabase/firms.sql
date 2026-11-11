@@ -16,6 +16,12 @@ set account_type = case
 end
 where account_type is null or account_type = '';
 
+-- Reset any profile that had verification_status erroneously set to pending without an NID submission
+update profiles
+set verification_status = 'unverified'
+where verification_status = 'pending'
+  and id not in (select user_id from profile_verifications);
+
 -- 2. Create the firms table
 create table if not exists firms (
   id uuid primary key default gen_random_uuid(),

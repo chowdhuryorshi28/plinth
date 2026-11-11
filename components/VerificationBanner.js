@@ -14,7 +14,7 @@ export default function VerificationBanner() {
       if (!data?.user) return;
       supabase
         .from("profiles")
-        .select("verification_status, verification_rejection_reason")
+        .select("verification_status, verification_rejection_reason, account_type")
         .eq("id", data.user.id)
         .single()
         .then(({ data: prof }) => {
@@ -23,7 +23,7 @@ export default function VerificationBanner() {
     });
   }, []);
 
-  if (!profile || dismissed) return null;
+  if (!profile || dismissed || profile.account_type === "firm") return null;
 
   const status = profile.verification_status || "unverified";
   if (status === "verified") return null;

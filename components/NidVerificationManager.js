@@ -41,7 +41,7 @@ export default function NidVerificationManager({
 
   // Resolve current verification status: check profile first, then record
   const currentStatus =
-    profile?.verification_status || record?.status || "unverified";
+    record?.status || (profile?.verification_status === "verified" ? "verified" : "unverified");
   const rejectionReason =
     profile?.verification_rejection_reason || record?.rejection_reason || "";
 
@@ -79,6 +79,12 @@ export default function NidVerificationManager({
         const imgPath = data.nid_front_path || data.nid_back_path;
         if (imgPath) {
           setCardPreview(getImageUrl(imgPath));
+        }
+      } else if (!data && profile?.verification_status === "pending") {
+        // Reset erroneous pending state if no verification record was ever submitted
+        await supabase.from("profiles").update({ verification_status: "unverified" }).eq("id", user.id);
+        if (onProfileChange) {
+          onProfileChange((p) => (p ? { ...p, verification_status: "unverified" } : p));
         }
       }
     } catch (err) {

@@ -53,11 +53,12 @@ export default function FirmEditPage() {
         .eq("profile_id", data.user.id)
         .maybeSingle();
 
-      if (firmErr || !firmData) {
-        setGeneralError("Could not load firm data.");
-      } else {
+      // Fetch profile as well
+      const { data: prof } = await supabase.from("profiles").select("display_name").eq("id", data.user.id).maybeSingle();
+
+      if (firmData) {
         setFirmId(firmData.id);
-        setCompanyName(firmData.company_name || "");
+        setCompanyName(firmData.company_name || prof?.display_name || "");
         setCompanyType(firmData.company_type || COMPANY_TYPES[0]);
         setDistrict(firmData.district || BD_DISTRICTS[0] || "Dhaka");
         setWebsite(firmData.website || "");
@@ -66,6 +67,10 @@ export default function FirmEditPage() {
         setContactRole(firmData.contact_person_role || "");
         setYearFounded(firmData.year_founded ? String(firmData.year_founded) : "");
         setDescription(firmData.description || "");
+      } else {
+        // Pre-fill defaults for first-time creation
+        setCompanyName(prof?.display_name || "");
+        setCompanyEmail(data.user.email || "");
       }
       setLoading(false);
     });
@@ -158,8 +163,14 @@ export default function FirmEditPage() {
 
     const { error: updateErr } = await supabase
       .from("firms")
-      .update(updates)
-      .eq("profile_id", user.id);
+      .upsert(
+        {
+          profile_id: user.id,
+          ...updates,
+          verification_status: "pending",
+        },
+        { onConflict: "profile_id" }
+      );
 
     if (updateErr) {
       setGeneralError(updateErr.message || "Could not save company profile.");

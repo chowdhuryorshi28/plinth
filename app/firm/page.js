@@ -32,6 +32,18 @@ export default function FirmDashboardPage() {
 
       setProfile(prof || null);
 
+      // Self-heal erroneous NID pending status on profile if no NID record exists
+      if (prof?.verification_status === "pending") {
+        const { data: nidRec } = await supabase
+          .from("profile_verifications")
+          .select("id")
+          .eq("user_id", data.user.id)
+          .maybeSingle();
+        if (!nidRec) {
+          await supabase.from("profiles").update({ verification_status: "unverified" }).eq("id", data.user.id);
+        }
+      }
+
       // Fetch firm row
       const { data: firmData } = await supabase
         .from("firms")
@@ -54,11 +66,24 @@ export default function FirmDashboardPage() {
 
   if (!user || !firm) {
     return (
-      <div className="max-w-4xl mx-auto px-5 py-16 text-center space-y-4">
-        <p className="text-[14px] text-inksoft">No firm details found for this account.</p>
-        <Link href="/signup" className="text-accent underline text-[13.5px]">
-          Register a Firm Account
-        </Link>
+      <div className="max-w-xl mx-auto px-5 py-16 text-center space-y-5">
+        <div className="w-12 h-12 rounded-full bg-accent/10 border border-accent/30 text-accent mx-auto flex items-center justify-center">
+          <Icon name="doc" size={22} />
+        </div>
+        <div>
+          <h2 className="font-display font-bold text-[22px] text-ink">Set up your Company Profile</h2>
+          <p className="text-[13.5px] text-inksoft mt-1.5 leading-relaxed">
+            Your account is registered as a Firm. Complete your studio information to submit your company for verification.
+          </p>
+        </div>
+        <div>
+          <Link
+            href="/firm/edit"
+            className="inline-flex items-center gap-2 bg-accent hover:bg-accent/90 text-white font-medium text-[13.5px] px-6 py-2.5 rounded-[4px] transition-colors"
+          >
+            <Icon name="pencil" size={15} /> Complete Company Profile
+          </Link>
+        </div>
       </div>
     );
   }
