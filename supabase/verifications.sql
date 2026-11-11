@@ -29,8 +29,14 @@ alter table profile_verifications add column if not exists user_email text;
 alter table profile_verifications alter column nid_number drop not null;
 alter table profile_verifications alter column nid_back_path drop not null;
 
--- 3. Enable Row Level Security
+-- 3. Enable Row Level Security and grant table permissions
 alter table profile_verifications enable row level security;
+
+-- Grant table-level access to authenticated and service_role
+grant all on table profile_verifications to authenticated, service_role;
+grant select on table profile_verifications to anon;
+grant all on table notifications to authenticated, service_role;
+grant select on table notifications to anon;
 
 -- Users can view their own verification record
 drop policy if exists "Users can view own verification" on profile_verifications;
