@@ -47,12 +47,12 @@ export default function VerificationBanner() {
           <span>
             {status === "unverified" && (
               <>
-                <strong>NID Verification Required:</strong> You must verify your account with your National ID (NID) to post projects or accept work.
+                <strong>Identity Verification:</strong> Upload your National ID or Student ID card in your profile (+20% completeness) to verify your account and unlock unlimited projects.
               </>
             )}
             {status === "pending" && (
               <>
-                <strong>Verification Under Review:</strong> Your NID card has been submitted and is currently being reviewed by admin.
+                <strong>Verification Under Review:</strong> Your National ID / Student ID card is currently being inspected by admin.
               </>
             )}
             {status === "rejected" && (
@@ -70,7 +70,7 @@ export default function VerificationBanner() {
               status === "rejected" ? "text-red-700" : status === "pending" ? "text-amber-800" : "text-accent"
             }`}
           >
-            {status === "unverified" ? "Verify Now →" : status === "pending" ? "View Status →" : "Re-submit NID →"}
+            {status === "unverified" ? "Verify Identity (+20%) →" : status === "pending" ? "View Status →" : "Re-submit ID →"}
           </Link>
           <button
             type="button"

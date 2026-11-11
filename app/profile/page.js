@@ -140,7 +140,7 @@ export default function ProfilePage() {
       scrollToId("portfolio-section");
     } else if (key === "education") {
       scrollToId("education-section");
-    } else if (key === "nid" || key === "verification") { scrollToId("nid-verification-section"); }
+    } else if (key === "identity" || key === "nid" || key === "verification") { scrollToId("nid-verification-section"); }
   }
 
   if (!user || !profile) return <div className="max-w-3xl mx-auto px-5 py-16 text-inksoft">Loading{"\u2026"}</div>;

@@ -1,5 +1,5 @@
 -- ============================================================
--- Plinth NID Profile Verification System
+-- Plinth Identity Profile Verification System (National ID & Student ID)
 -- Run this in your Supabase project: SQL Editor -> New query -> Paste -> Run
 -- ============================================================
 
@@ -14,9 +14,9 @@ create table if not exists profile_verifications (
   id uuid primary key default gen_random_uuid(),
   user_id uuid unique not null references profiles(id) on delete cascade,
   user_email text,                -- stored at submission time for admin emails
-  nid_number text not null,
+  nid_number text default '',
   nid_front_path text not null,
-  nid_back_path text not null,
+  nid_back_path text default '',
   status text not null default 'pending', -- 'pending', 'verified', 'rejected'
   rejection_reason text,
   submitted_at timestamptz default now(),
@@ -26,6 +26,8 @@ create table if not exists profile_verifications (
 
 -- If the table already exists, add the user_email column if missing
 alter table profile_verifications add column if not exists user_email text;
+alter table profile_verifications alter column nid_number drop not null;
+alter table profile_verifications alter column nid_back_path drop not null;
 
 -- 3. Enable Row Level Security
 alter table profile_verifications enable row level security;
@@ -163,7 +165,7 @@ begin
     insert into notifications (user_id, message, link)
     values (
       v_user_id,
-      '🎉 Your NID verification has been approved! Your account is now fully verified to post and accept work.',
+      '🎉 Your Identity verification (NID / Student ID) has been approved! Your profile is verified with a tick mark and full access.',
       '/profile'
     );
   else
@@ -187,7 +189,7 @@ begin
     insert into notifications (user_id, message, link)
     values (
       v_user_id,
-      coalesce('Your NID verification was not approved: ' || p_reason || '. Please re-submit your documents.', 'Your NID verification was rejected. Please re-submit your documents.'),
+      coalesce('Your Identity verification was not approved: ' || p_reason || '. Please re-submit a clear photo of your ID card.', 'Your Identity verification was rejected. Please re-submit your ID card.'),
       '/verify'
     );
   end if;

@@ -15,6 +15,7 @@ export default function ChatDetailPage() {
 
   const [user, setUser] = useState(undefined);
   const [currentUserProfile, setCurrentUserProfile] = useState(null);
+  const [dealsCount, setDealsCount] = useState(null);
   const [thread, setThread] = useState(undefined);
   const [messages, setMessages] = useState([]);
   const [deal, setDeal] = useState(null);
@@ -52,6 +53,12 @@ export default function ChatDetailPage() {
           .eq("id", u.id)
           .single()
           .then(({ data: p }) => setCurrentUserProfile(p || null));
+
+        supabase
+          .from("deals")
+          .select("id", { count: "exact", head: true })
+          .eq("owner_id", u.id)
+          .then(({ count }) => setDealsCount(count || 0));
       }
     });
   }, []);
@@ -229,8 +236,9 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
 
   async function acceptOfferForCard(card) {
     if (!card.offer || (deal && !["completed", "cancelled"].includes(deal.status))) return;
-    if (currentUserProfile && currentUserProfile.verification_status !== "verified") {
-      window.alert("NID Verification Required: You must verify your National ID before accepting offers or placing orders. Please complete NID verification in your Profile.");
+    // 1 free deal/order allowance before requiring ID verification
+    if (dealsCount !== null && dealsCount >= 1 && currentUserProfile && currentUserProfile.verification_status !== "verified") {
+      window.alert("Identity Verification Required: You've used your 1 free deal acceptance. To accept more offers and start new orders, please verify your profile with a National ID or Student ID card.");
       router.push("/profile#nid-verification-section");
       return;
     }

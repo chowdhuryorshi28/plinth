@@ -4,6 +4,7 @@ import { Icon } from "./ProfileIcons";
 const ACTION_ICON = {
   photo: "camera",
   email: "mail",
+  identity: "shield",
   headline: "bulb",
   bio: "doc",
   skills: "tag",
@@ -36,14 +37,20 @@ function Ring({ score }) {
 export default function ProfileCompleteness({ profile, portfolioCount = 0, educationCount = 0, onAction }) {
   const skills = (profile?.skills || []).filter((s) => (s || "").trim()).length;
   const hasPhoto = !!(profile?.avatar_url || "").trim();
+  const hasIdCard = Boolean(
+    profile?.verification_status === "verified" ||
+    profile?.verification_status === "pending" ||
+    profile?.has_id_card
+  );
 
   const items = [
-    { key: "photo", label: "Profile photo", points: 15, done: hasPhoto, hint: "Add a profile photo" },
+    { key: "photo", label: "Profile photo", points: 10, done: hasPhoto, hint: "Add a profile photo" },
     { key: "email", label: "Email verified", points: 10, done: !!profile?.email_verified, hint: "Confirm your email address" },
+    { key: "identity", label: "Identity card (NID or Student ID)", points: 20, done: hasIdCard, hint: "Upload NID or Student ID (+20%)" },
     { key: "headline", label: "Headline", points: 10, done: !!(profile?.specialty || "").trim(), hint: "Say what you specialise in" },
-    { key: "bio", label: "About you (30+ characters)", points: 15, done: (profile?.bio || "").trim().length >= 30, hint: "Write a short bio" },
-    { key: "skills", label: "At least 2 skills", points: 20, done: skills >= 2, hint: skills === 1 ? "Add 1 more skill" : "Add 2 skills" },
-    { key: "portfolio", label: "A portfolio with pages", points: 20, done: portfolioCount >= 1, hint: "Add your first portfolio" },
+    { key: "bio", label: "About you (30+ characters)", points: 10, done: (profile?.bio || "").trim().length >= 30, hint: "Write a short bio" },
+    { key: "skills", label: "At least 2 skills", points: 15, done: skills >= 2, hint: skills === 1 ? "Add 1 more skill" : "Add 2 skills" },
+    { key: "portfolio", label: "A portfolio with pages", points: 15, done: portfolioCount >= 1, hint: "Add your first portfolio" },
     { key: "education", label: "Education", points: 10, done: educationCount >= 1, hint: "Add your education" },
   ];
   const score = items.reduce((sum, it) => sum + (it.done ? it.points : 0), 0);

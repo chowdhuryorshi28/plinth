@@ -218,9 +218,9 @@ export default function AdminVerificationsPage() {
     <div className="max-w-5xl mx-auto px-5 md:px-8 py-8 space-y-6">
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="font-display font-extrabold text-[24px] text-ink">NID Verifications</h1>
+          <h1 className="font-display font-extrabold text-[24px] text-ink">Identity Verifications (NID / Student ID)</h1>
           <p className="text-[13.5px] text-inksoft mt-1">
-            Review submitted National ID cards. Verified users are granted access to post projects and make offers.
+            Review submitted National ID and Student ID cards. Verified profiles receive a verified tick mark and unlock unlimited projects and deals.
           </p>
         </div>
         <button
@@ -389,46 +389,62 @@ export default function AdminVerificationsPage() {
                   </button>
                 </div>
 
-                {/* Front & Back Images */}
+                {/* ID Card Document Image */}
                 <div>
                   <div className="text-[12px] text-inksoft uppercase tracking-wide mb-2 font-medium">
-                    Uploaded NID Card Photos (Click to Enlarge)
+                    Uploaded ID Document (Click to Enlarge)
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {/* Front */}
-                    <div className="border border-line rounded-[4px] overflow-hidden bg-paper">
-                      <div className="px-3 py-1.5 border-b border-line text-[11.5px] text-ink font-medium bg-paperdim">
-                        Front Side
+                  {frontUrl === backUrl || !backUrl ? (
+                    <div className="border border-line rounded-[6px] overflow-hidden bg-paper max-w-md">
+                      <div className="px-3 py-1.5 border-b border-line text-[11.5px] text-ink font-medium bg-paperdim flex items-center justify-between">
+                        <span>Identity Card (NID / Student ID)</span>
+                        <span className="text-[11px] text-accent">Click to zoom</span>
                       </div>
                       <div
-                        onClick={() => setLightboxImg({ url: frontUrl, title: `${item.display_name} — NID Front` })}
-                        className="h-44 w-full bg-black/5 cursor-pointer flex items-center justify-center overflow-hidden hover:opacity-90 transition-opacity"
+                        onClick={() => setLightboxImg({ url: frontUrl || backUrl, title: `${item.display_name} — ID Document` })}
+                        className="h-56 w-full bg-black/5 cursor-pointer flex items-center justify-center overflow-hidden hover:opacity-90 transition-opacity"
                       >
-                        {frontUrl ? (
-                          <img src={frontUrl} alt="NID Front" className="h-full w-full object-contain p-2" />
+                        {frontUrl || backUrl ? (
+                          <img src={frontUrl || backUrl} alt="ID Document" className="h-full w-full object-contain p-2" />
                         ) : (
-                          <span className="text-[12px] text-inksoft">No front image</span>
+                          <span className="text-[12px] text-inksoft">No image uploaded</span>
                         )}
                       </div>
                     </div>
-
-                    {/* Back */}
-                    <div className="border border-line rounded-[4px] overflow-hidden bg-paper">
-                      <div className="px-3 py-1.5 border-b border-line text-[11.5px] text-ink font-medium bg-paperdim">
-                        Back Side
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="border border-line rounded-[4px] overflow-hidden bg-paper">
+                        <div className="px-3 py-1.5 border-b border-line text-[11.5px] text-ink font-medium bg-paperdim">
+                          Front Side
+                        </div>
+                        <div
+                          onClick={() => setLightboxImg({ url: frontUrl, title: `${item.display_name} — Front` })}
+                          className="h-44 w-full bg-black/5 cursor-pointer flex items-center justify-center overflow-hidden hover:opacity-90 transition-opacity"
+                        >
+                          {frontUrl ? (
+                            <img src={frontUrl} alt="Front" className="h-full w-full object-contain p-2" />
+                          ) : (
+                            <span className="text-[12px] text-inksoft">No front image</span>
+                          )}
+                        </div>
                       </div>
-                      <div
-                        onClick={() => setLightboxImg({ url: backUrl, title: `${item.display_name} — NID Back` })}
-                        className="h-44 w-full bg-black/5 cursor-pointer flex items-center justify-center overflow-hidden hover:opacity-90 transition-opacity"
-                      >
-                        {backUrl ? (
-                          <img src={backUrl} alt="NID Back" className="h-full w-full object-contain p-2" />
-                        ) : (
-                          <span className="text-[12px] text-inksoft">No back image</span>
-                        )}
+                      <div className="border border-line rounded-[4px] overflow-hidden bg-paper">
+                        <div className="px-3 py-1.5 border-b border-line text-[11.5px] text-ink font-medium bg-paperdim">
+                          Back Side
+                        </div>
+                        <div
+                          onClick={() => setLightboxImg({ url: backUrl, title: `${item.display_name} — Back` })}
+                          className="h-44 w-full bg-black/5 cursor-pointer flex items-center justify-center overflow-hidden hover:opacity-90 transition-opacity"
+                        >
+                          {backUrl ? (
+                            <img src={backUrl} alt="Back" className="h-full w-full object-contain p-2" />
+                          ) : (
+                            <span className="text-[12px] text-inksoft">No back image</span>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  )}
                 </div>
 
                 {/* Rejection notice if present */}

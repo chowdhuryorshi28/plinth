@@ -50,6 +50,7 @@ export default function PostProjectPage() {
   const router = useRouter();
   const [user, setUser] = useState(undefined);
   const [profile, setProfile] = useState(null);
+  const [postedCount, setPostedCount] = useState(null);
   const [form, setForm] = useState({
     title: "", category: "3D Rendering", description: "", tasks: "", software: "",
     location: "", deadline: "", hours: "", budgetMin: "", budgetMax: "", negotiable: "",
@@ -70,6 +71,12 @@ export default function PostProjectPage() {
           .eq("id", u.id)
           .single()
           .then(({ data: p }) => setProfile(p || null));
+
+        supabase
+          .from("projects")
+          .select("id", { count: "exact", head: true })
+          .eq("owner_id", u.id)
+          .then(({ count }) => setPostedCount(count || 0));
       }
     });
   }, []);
@@ -197,7 +204,8 @@ export default function PostProjectPage() {
     );
   }
 
-  if (profile && profile.verification_status !== "verified") {
+  // 1 free project allowance before requiring ID verification
+  if (postedCount !== null && postedCount >= 1 && profile && profile.verification_status !== "verified") {
     const isPending = profile.verification_status === "pending";
     const isRejected = profile.verification_status === "rejected";
     return (
@@ -208,18 +216,18 @@ export default function PostProjectPage() {
           <IconShieldCheck size={30} />
         </div>
         <h2 className="font-display font-extrabold text-[22px] text-ink">
-          {isPending ? "Verification Under Review" : "Account Verification Required"}
+          {isPending ? "Identity Verification Under Review" : "Identity Verification Required"}
         </h2>
         <p className="text-[14px] text-inksoft leading-relaxed">
           {isPending
-            ? "Your National ID (NID) submission is currently under review by our admin team. Once approved, you will be able to post projects."
+            ? "Your National ID or Student ID submission is currently under review by our admin team. Once approved, you will be able to post more projects."
             : isRejected
-            ? `Your previous NID verification was declined (${profile.verification_rejection_reason || "Check details"}). Please update and re-submit your NID.`
-            : "To protect our marketplace community, all users must verify their identity with a National ID (NID) card before posting projects."}
+            ? `Your previous verification was declined (${profile.verification_rejection_reason || "Check details"}). Please update and re-submit your ID card in your profile.`
+            : "You have used your 1 free project post. To post additional projects, please verify your profile with a photo of your National ID or Student ID card."}
         </p>
         <div className="pt-2 flex justify-center gap-3">
-          <PrimaryButton onClick={() => router.push("/verify")}>
-            {isPending ? "Check Verification Status" : "Verify with NID Now"}
+          <PrimaryButton onClick={() => router.push("/profile#nid-verification-section")}>
+            {isPending ? "Check Status in Profile" : "Verify Identity in Profile (+20%)"}
           </PrimaryButton>
           <SecondaryButton onClick={() => router.push("/")}>Back to Home</SecondaryButton>
         </div>
@@ -230,7 +238,16 @@ export default function PostProjectPage() {
   return (
     <div className="max-w-2xl mx-auto px-5 md:px-8 py-10">
       <h1 className="font-display font-extrabold text-[26px] text-ink mb-2">Post a project</h1>
-      <p className="text-[14px] text-inksoft mb-8">Tell agents what you need.</p>
+      <p className="text-[14px] text-inksoft mb-6">Tell agents what you need.</p>
+
+      {postedCount === 0 && profile && profile.verification_status !== "verified" && (
+        <div className="mb-6 p-3.5 rounded-[8px] bg-accent/10 border border-accent/20 text-ink text-[12.5px] flex items-center justify-between gap-3 flex-wrap">
+          <span>💡 <strong>Free first project:</strong> You can post your 1st project without verification. Subsequent posts will require National ID or Student ID verification.</span>
+          <button type="button" onClick={() => router.push("/profile#nid-verification-section")} className="underline font-semibold text-accent hover:opacity-80 shrink-0">
+            Verify ID now (+20%) →
+          </button>
+        </div>
+      )}
 
       <form onSubmit={submit} noValidate className="border border-line rounded-[6px] bg-surface p-6 md:p-8 space-y-5">
         <div>

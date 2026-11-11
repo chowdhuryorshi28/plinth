@@ -749,6 +749,7 @@ function OfferForm({ project, user, supabase, onOfferSubmitted }) {
   const router = useRouter();
   const [existingOffer, setExistingOffer] = useState(undefined);
   const [agentProfile, setAgentProfile] = useState(null);
+  const [offersCount, setOffersCount] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [amount, setAmount] = useState("");
   const [days, setDays] = useState("");
@@ -771,13 +772,19 @@ function OfferForm({ project, user, supabase, onOfferSubmitted }) {
         .eq("id", user.id)
         .single()
         .then(({ data }) => setAgentProfile(data || null));
+
+      supabase
+        .from("offers")
+        .select("id", { count: "exact", head: true })
+        .eq("agent_id", user.id)
+        .then(({ count }) => setOffersCount(count || 0));
     }
   }, [user?.id]);
 
   async function submitOffer(e) {
     e.preventDefault();
-    if (agentProfile && agentProfile.verification_status !== "verified") {
-      alert("NID Verification Required: You must verify your National ID before making an offer.");
+    if (offersCount !== null && offersCount >= 1 && agentProfile && agentProfile.verification_status !== "verified") {
+      alert("Identity Verification Required: You've used your 1 free proposal. Please verify your National ID or Student ID in your Profile.");
       router.push("/profile#nid-verification-section");
       return;
     }
@@ -815,8 +822,8 @@ function OfferForm({ project, user, supabase, onOfferSubmitted }) {
 
   if (existingOffer === undefined) return null;
 
-  // Gating: agent must be verified to make an offer
-  if (agentProfile && agentProfile.verification_status !== "verified") {
+  // 1 free proposal allowance before requiring ID verification
+  if (offersCount !== null && offersCount >= 1 && agentProfile && agentProfile.verification_status !== "verified") {
     const isPending = agentProfile.verification_status === "pending";
     const isRejected = agentProfile.verification_status === "rejected";
     return (
@@ -826,24 +833,24 @@ function OfferForm({ project, user, supabase, onOfferSubmitted }) {
         </div>
         <div className="font-display font-bold text-[14px] text-ink">
           {isPending
-            ? "Verification Under Review"
+            ? "Identity Verification Under Review"
             : isRejected
-            ? "NID Verification Declined"
-            : "NID Verification Required to Bid"}
+            ? "Identity Verification Declined"
+            : "Identity Verification Required"}
         </div>
         <p className="text-[12px] text-inksoft leading-relaxed max-w-xs mx-auto">
           {isPending
-            ? "Your National ID is currently being inspected by admin. You will be able to make offers once verified."
+            ? "Your National ID or Student ID is under review. You will be able to submit more offers once approved."
             : isRejected
-            ? `Your verification was declined (${agentProfile.verification_rejection_reason || "Check details"}). Please update your NID in profile.`
-            : "To protect our marketplace community, all agents must verify their National ID card before submitting offers."}
+            ? `Your verification was declined (${agentProfile.verification_rejection_reason || "Check details"}). Please update your ID in profile.`
+            : "You have used your 1 free proposal. To submit more offers on projects, please verify your profile with a National ID or Student ID card."}
         </p>
         <button
           type="button"
           onClick={() => router.push("/profile#nid-verification-section")}
           className={btnPrimary + " w-full h-9 text-[12.5px] mt-1"}
         >
-          {isPending ? "View Status in Profile" : "Verify NID in Profile →"}
+          {isPending ? "View Status in Profile" : "Verify Identity in Profile (+20%)"}
         </button>
       </div>
     );
