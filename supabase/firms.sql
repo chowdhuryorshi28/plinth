@@ -302,6 +302,15 @@ begin
       verified_at = now()
     where id = v_profile_id;
 
+    -- Also approve any pending profile_verifications document
+    update profile_verifications
+    set
+      status = 'verified',
+      rejection_reason = null,
+      reviewed_at = now(),
+      reviewed_by = auth.uid()
+    where user_id = v_profile_id;
+
     -- Audit log
     insert into audit_logs (admin_id, admin_name, action, target_id, details)
     values (
@@ -398,6 +407,22 @@ $$;
 grant execute on function notify_firm_verification_request to authenticated, anon;
 grant execute on function admin_list_firms to authenticated, service_role;
 grant execute on function admin_review_firm to authenticated, service_role;
+
+-- Allow admins to update profiles (e.g. verification_status)
+drop policy if exists "Admins can update profiles" on profiles;
+create policy "Admins can update profiles"
+  on profiles for update
+  using (
+    (auth.jwt()->>'email' in ('screwedone7@gmail.com', '2109026.doa.ruet@gmail.com'))
+    or
+    exists (
+      select 1 from profiles where id = auth.uid() and (
+        display_name ilike '%admin%' or agent_code ilike 'AG-ADMIN%'
+      )
+    )
+    or
+    (current_setting('request.jwt.claims', true)::jsonb->>'role' = 'service_role')
+  );
 
 -- ============================================================
 -- Check query to verify setup

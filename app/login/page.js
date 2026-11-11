@@ -62,7 +62,7 @@ export default function LoginPage() {
         .maybeSingle();
 
       if (prof?.account_type === "firm") {
-        router.push("/firm");
+        router.push("/profile");
         router.refresh();
         return;
       }

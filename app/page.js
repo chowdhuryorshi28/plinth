@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { createClient } from "../lib/supabase/client";
-import { Avatar, Pill, CATEGORIES, SKILL_OPTIONS, initials, StatusBadge } from "../components/ui";
+import { Avatar, Pill, CATEGORIES, SKILL_OPTIONS, initials, StatusBadge, IconStar } from "../components/ui";
 import { budgetLabel, negotiableLabel } from "../lib/format";
 import SearchSuggest from "../components/SearchSuggest";
 
@@ -136,26 +136,48 @@ function CardCover({ p }) {
 }
 
 function ProjectCard({ p }) {
+  const isFirm = p.is_firm || p.owner_role === "Firm";
+  const ratingText = p.owner_rating ? p.owner_rating : "New";
+
   return (
-    <div className="tick card-lift bg-surface border border-line rounded-[14px] overflow-hidden flex flex-col w-full max-w-[320px] h-[410px] shadow-sm hover:border-accent/40 transition-colors">
+    <div className="tick card-lift bg-surface border border-line rounded-[14px] overflow-hidden flex flex-col w-full h-[420px] shadow-sm hover:border-accent/40 transition-colors">
       <CardCover p={p} />
 
       <Link href={"/projects/" + p.id} className="flex-1 min-h-0 p-4 flex flex-col gap-2 overflow-hidden text-left bg-surface">
-        <div className="flex items-center gap-2">
-          <Pill tone="accent">{p.category}</Pill>
-          <StatusBadge status={p.status} />
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Pill tone="accent">{p.category}</Pill>
+            <StatusBadge status={p.status} />
+          </div>
+          <div
+            className="inline-flex items-center gap-1 text-[11px] font-semibold text-ink bg-paperdim px-2 py-0.5 rounded-full border border-line shrink-0"
+            title={p.owner_rating ? `${p.owner_rating} rating` : "New agent"}
+          >
+            <IconStar size={11} className="text-[var(--amber,#D7A354)] shrink-0" />
+            <span>{ratingText}</span>
+          </div>
         </div>
 
         <h3 className="font-display font-bold text-[15.5px] leading-snug text-ink break-words line-clamp-2">{p.title}</h3>
         <p className="text-[12.5px] text-inksoft leading-snug line-clamp-2 break-words">{p.description}</p>
 
+        {/* Owner row: avatar, name, role badge, location */}
         <div className="flex items-center justify-between gap-2 mt-1">
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
             <Avatar tag={initials(p.owner_name)} size={22} src={p.owner_avatar} />
             <span className="text-[12.5px] text-ink font-medium truncate">{p.owner_name}</span>
+            <span
+              className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-[4px] border shrink-0 ${
+                isFirm
+                  ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/25"
+                  : "bg-paperdim text-inksoft border-line"
+              }`}
+            >
+              {p.owner_role || "Architect"}
+            </span>
           </div>
           {p.location && (
-            <span className="inline-flex items-center gap-1 text-[11.5px] text-inksoft min-w-0 max-w-[48%]">
+            <span className="inline-flex items-center gap-1 text-[11.5px] text-inksoft min-w-0 max-w-[35%] shrink-0">
               <PinIcon />
               <span className="truncate">{p.location}</span>
             </span>
@@ -178,7 +200,7 @@ function ProjectCard({ p }) {
 }
 
 const GRID_CLASS =
-  "grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),320px))] justify-center gap-5";
+  "grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5";
 
 export default function FeedPage() {
   const supabase = createClient();
@@ -215,7 +237,7 @@ export default function FeedPage() {
     async function load() {
       const { data, error } = await supabase
         .from("projects")
-        .select("*, profiles!projects_owner_id_fkey(display_name, avatar_url)")
+        .select("*, profiles!projects_owner_id_fkey(id, display_name, avatar_url, account_type, rating_sum, rating_count)")
         .or("status.eq.open,status.is.null")
         .eq("hidden", false)
         .order("created_at", { ascending: false })
@@ -245,13 +267,39 @@ export default function FeedPage() {
         });
       }
 
+      // Check which owners are firms
+      const ownerIds = Array.from(new Set((data || []).map((p) => p.owner_id).filter(Boolean)));
+      let firmMap = {};
+      if (ownerIds.length > 0) {
+        const { data: firmRows } = await supabase
+          .from("firms")
+          .select("profile_id, company_name, company_type, district, verification_status")
+          .in("profile_id", ownerIds);
+        (firmRows || []).forEach((f) => {
+          firmMap[f.profile_id] = f;
+        });
+      }
+
       setProjects(
-        data.map((p) => ({
-          ...p,
-          owner_name: p.profiles?.display_name || "Agent",
-          owner_avatar: p.profiles?.avatar_url,
-          images: imagesByProject[p.id] || [],
-        }))
+        data.map((p) => {
+          const ownerFirm = firmMap[p.owner_id];
+          const prof = p.profiles || {};
+          const isFirm = prof.account_type === "firm" || !!ownerFirm;
+          const isClient = prof.account_type === "client" && !ownerFirm;
+          const roleLabel = isFirm ? "Firm" : isClient ? "Client" : "Architect";
+          const rating = prof.rating_count ? (prof.rating_sum / prof.rating_count).toFixed(1) : null;
+          const displayName = (isFirm && ownerFirm?.company_name) ? ownerFirm.company_name : (prof.display_name || "Agent");
+
+          return {
+            ...p,
+            owner_name: displayName,
+            owner_avatar: prof.avatar_url,
+            owner_role: roleLabel,
+            is_firm: isFirm,
+            owner_rating: rating,
+            images: imagesByProject[p.id] || [],
+          };
+        })
       );
       setLoading(false);
     }
@@ -317,7 +365,7 @@ export default function FeedPage() {
 
       {/* Sticky Category Filter Bar */}
       <div className="sticky top-16 z-30 bg-paper/95 backdrop-blur border-b border-line">
-        <div className="max-w-7xl mx-auto px-5 md:px-8 py-3 flex gap-2 overflow-x-auto no-scrollbar">
+        <div className="max-w-[1400px] mx-auto px-5 md:px-8 py-3 flex gap-2 overflow-x-auto no-scrollbar">
           {CATEGORIES.map((c) => (
             <button
               key={c}
@@ -334,15 +382,15 @@ export default function FeedPage() {
         </div>
       </div>
 
-      {/* Open Projects Section: Placed right after the category bar, NO grid sheet background */}
+      {/* Open Projects Section: 4 projects per row on desktop */}
       <section className="bg-paper border-b border-line py-12">
-        <div className="max-w-7xl mx-auto px-5 md:px-8">
+        <div className="max-w-[1400px] mx-auto px-5 md:px-8">
           <h2 id="open-projects" className="font-display font-bold text-[22px] text-ink mb-7 scroll-mt-36">Open projects</h2>
 
           {loading ? (
             <div className={GRID_CLASS}>
-              {[1, 2, 3, 4, 5, 6].map((i) => (
-                <div key={i} className="border border-line rounded-[14px] overflow-hidden w-full max-w-[320px] h-[410px] animate-pulse bg-surface">
+              {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+                <div key={i} className="border border-line rounded-[14px] overflow-hidden w-full h-[420px] animate-pulse bg-surface">
                   <div className="h-[160px] bg-paperdim"></div>
                   <div className="p-4 space-y-3">
                     <div className="h-5 w-20 bg-paperdim rounded-full"></div>

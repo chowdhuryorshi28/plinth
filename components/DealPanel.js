@@ -418,7 +418,15 @@ export default function DealPanel({ deal, user, supabase, otherName, onMarkCompl
           <p className="text-[13px] text-ink font-medium mb-2">Rate this agent</p>
           <div className="flex items-center gap-1 mb-3">
             {[1, 2, 3, 4, 5].map((n) => (
-              <button type="button" key={n} onClick={() => setRatingStars(n)} aria-label={n + " star" + (n > 1 ? "s" : "")} className="text-[22px] leading-none">
+              <button
+                type="button"
+                key={n}
+                onClick={() => setRatingStars(n)}
+                aria-label={n + " star" + (n > 1 ? "s" : "")}
+                className={`text-[22px] leading-none transition-colors ${
+                  n <= ratingStars ? "text-[var(--amber,#D7A354)]" : "text-line"
+                }`}
+              >
                 {n <= ratingStars ? STAR_ON : STAR_OFF}
               </button>
             ))}

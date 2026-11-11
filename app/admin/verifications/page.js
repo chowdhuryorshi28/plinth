@@ -144,6 +144,16 @@ export default function AdminVerificationsPage() {
         })
         .eq("id", item.user_id);
 
+      // If user has a firm account, also update the firm record
+      await supabase
+        .from("firms")
+        .update({
+          verification_status: newStatus,
+          rejection_reason: isApprove ? null : rejectReason.trim(),
+          verified_at: isApprove ? now : null,
+        })
+        .eq("profile_id", item.user_id);
+
       // Send notification
       const notifMsg = isApprove
         ? "Your identity verification has been approved! Your account is now verified to post projects and accept work."

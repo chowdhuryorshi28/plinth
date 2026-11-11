@@ -102,6 +102,47 @@ export default function ProfilePage() {
           .eq("profile_id", user.id)
           .maybeSingle();
 
+        // Also check profile_verifications status
+        const { data: verifData } = await supabase
+          .from("profile_verifications")
+          .select("*")
+          .eq("user_id", user.id)
+          .maybeSingle();
+
+        // Self-heal verification status:
+        // If either firm is verified or ID is verified, profile is verified
+        const isActuallyVerified =
+          firmData?.verification_status === "verified" ||
+          verifData?.status === "verified";
+
+        if (isActuallyVerified && data.verification_status !== "verified") {
+          data.verification_status = "verified";
+          data.verified_at = new Date().toISOString();
+          setProfile({ ...data });
+          await supabase
+            .from("profiles")
+            .update({
+              verification_status: "verified",
+              verification_rejection_reason: null,
+              verified_at: data.verified_at,
+            })
+            .eq("id", user.id);
+
+          if (verifData && verifData.status === "pending") {
+            await supabase
+              .from("profile_verifications")
+              .update({ status: "verified", reviewed_at: new Date().toISOString() })
+              .eq("id", verifData.id);
+          }
+        } else if (!verifData && (!firmData || firmData?.verification_status !== "pending") && data.verification_status === "pending") {
+          data.verification_status = "unverified";
+          setProfile({ ...data });
+          await supabase
+            .from("profiles")
+            .update({ verification_status: "unverified" })
+            .eq("id", user.id);
+        }
+
         if (firmData) {
           setFirm(firmData);
           setDraftFirm({
@@ -382,7 +423,6 @@ export default function ProfilePage() {
                     Pending Verification
                   </span>
                 )}
-                <VerificationStatusBadge status={profile.verification_status || "unverified"} />
                 {!editingFirm && (
                   <button
                     type="button"
@@ -628,7 +668,7 @@ export default function ProfilePage() {
 
               <div className="flex flex-wrap gap-10 mt-5">
                 <div>
-                  <div className="flex items-center gap-1.5 text-[20px] font-display font-bold text-ink"><IconStar size={16} className="text-accent" />{rating}</div>
+                  <div className="flex items-center gap-1.5 text-[20px] font-display font-bold text-ink"><IconStar size={16} className="text-[var(--amber,#D7A354)]" />{rating}</div>
                   <div className="text-[12px] text-inksoft mt-0.5">Rating</div>
                 </div>
                 <div>

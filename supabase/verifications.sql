@@ -88,6 +88,22 @@ create policy "Admins can update all verifications"
     (current_setting('request.jwt.claims', true)::jsonb->>'role' = 'service_role')
   );
 
+-- Admins can update profiles (e.g. verification_status, verified_at)
+drop policy if exists "Admins can update profiles" on profiles;
+create policy "Admins can update profiles"
+  on profiles for update
+  using (
+    (auth.jwt()->>'email' in ('screwedone7@gmail.com', '2109026.doa.ruet@gmail.com'))
+    or
+    exists (
+      select 1 from profiles where id = auth.uid() and (
+        display_name ilike '%admin%' or agent_code ilike 'AG-ADMIN%'
+      )
+    )
+    or
+    (current_setting('request.jwt.claims', true)::jsonb->>'role' = 'service_role')
+  );
+
 -- 4. Helper RPC for admin to list verifications
 create or replace function admin_list_verifications(p_status text default null)
 returns table (
@@ -167,6 +183,15 @@ begin
       verified_at = now()
     where id = v_user_id;
 
+    -- Also mirror status to firms if user is a registered firm
+    update firms
+    set
+      verification_status = 'verified',
+      verified_at = now(),
+      verified_by = auth.uid(),
+      rejection_reason = null
+    where profile_id = v_user_id;
+
     -- Send notification to user
     insert into notifications (user_id, message, link)
     values (
@@ -190,6 +215,13 @@ begin
       verification_status = 'rejected',
       verification_rejection_reason = p_reason
     where id = v_user_id;
+
+    -- Also mirror status to firms if user is a registered firm
+    update firms
+    set
+      verification_status = 'rejected',
+      rejection_reason = p_reason
+    where profile_id = v_user_id;
 
     -- Send notification to user
     insert into notifications (user_id, message, link)

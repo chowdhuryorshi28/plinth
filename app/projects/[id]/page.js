@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import Link from "next/link";
 import { createClient } from "../../../lib/supabase/client";
-import { Avatar, Pill, initials, StatusBadge, IconShieldCheck } from "../../../components/ui";
+import { Avatar, Pill, initials, StatusBadge, IconShieldCheck, IconStar } from "../../../components/ui";
 import { startOrOpenThread } from "../../../lib/chat";
 import { budgetLabel, negotiableLabel } from "../../../lib/format";
 import ReportButton from "../../../components/ReportButton";
@@ -171,17 +172,64 @@ export default function ProjectDetailPage() {
 
   useEffect(() => {
     let cancelled = false;
-    supabase
-      .from("projects")
-      .select("*, profiles!projects_owner_id_fkey(display_name, agent_code, avatar_url)")
-      .eq("id", id)
-      .single()
-      .then(({ data }) => {
+
+    async function loadProject() {
+      // Step 1: Try full profile query first
+      let { data, error } = await supabase
+        .from("projects")
+        .select(`
+          *,
+          profiles!projects_owner_id_fkey(
+            id,
+            display_name,
+            agent_code,
+            avatar_url,
+            bio,
+            specialty,
+            skills,
+            rating_sum,
+            rating_count,
+            completed_count,
+            account_type,
+            verification_status
+          )
+        `)
+        .eq("id", id)
+        .single();
+
+      // Step 2: If error (e.g. schema cache / column missing), fall back to minimal query
+      if (error || !data) {
+        const fallback = await supabase
+          .from("projects")
+          .select("*, profiles!projects_owner_id_fkey(id, display_name, agent_code, avatar_url)")
+          .eq("id", id)
+          .single();
+        data = fallback.data || null;
+      }
+
+      if (cancelled || !data) {
         if (!cancelled) setP(data || null);
-      });
-    return () => {
-      cancelled = true;
-    };
+        return;
+      }
+
+      // Step 3: Load firm record for the project owner
+      let firmData = null;
+      if (data.owner_id) {
+        const { data: f } = await supabase
+          .from("firms")
+          .select("profile_id, company_name, company_type, district, website, company_email, contact_person_name, contact_person_role, year_founded, description, verification_status")
+          .eq("profile_id", data.owner_id)
+          .maybeSingle();
+        firmData = f || null;
+      }
+
+      if (!cancelled) {
+        setP({ ...data, owner_firm: firmData });
+      }
+    }
+
+    loadProject();
+    return () => { cancelled = true; };
   }, [id]);
 
   useEffect(() => {
@@ -244,7 +292,12 @@ export default function ProjectDetailPage() {
     return <div className="max-w-4xl mx-auto px-5 py-16 text-inksoft">This project is not available.</div>;
   }
 
-  const ownerName = p.profiles?.display_name || "Kashem";
+  const ownerFirm = p.owner_firm;
+  const isFirm = p.profiles?.account_type === "firm" || !!ownerFirm;
+  const isFirmVerified = isFirm && (ownerFirm?.verification_status === "verified" || p.profiles?.verification_status === "verified");
+  const isOwnerVerified = p.profiles?.verification_status === "verified" || isFirmVerified;
+  const ownerName = (isFirm && ownerFirm?.company_name) || p.profiles?.display_name || "Kashem";
+  const ownerRating = p.profiles?.rating_count ? (p.profiles.rating_sum / p.profiles.rating_count).toFixed(1) : null;
   const imageFiles = files.filter((f) => f.file_type?.startsWith("image/"));
   const otherFiles = files.filter((f) => !f.file_type?.startsWith("image/"));
   const negotiable = negotiableLabel(p);
@@ -332,6 +385,148 @@ export default function ProjectDetailPage() {
               </ul>
             </section>
           )}
+
+          {/* Profile Details of the Person / Firm who posted the project (Below Requirements) */}
+          <section className="border border-line rounded-[14px] bg-surface p-6 md:p-7 space-y-5">
+            <div className="flex items-center justify-between gap-3 pb-4 border-b border-line flex-wrap">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-full bg-paperdim border border-line flex items-center justify-center text-accent shrink-0">
+                  <Icon name="tag" size={15} />
+                </div>
+                <div>
+                  <h2 className="font-display font-bold text-[16px] text-ink">
+                    {isFirm ? "About the Firm" : "About the Project Poster"}
+                  </h2>
+                  <p className="text-[12.5px] text-inksoft">
+                    {isFirm
+                      ? "Company profile of the firm that posted this project"
+                      : "Profile details of the architect / employer who posted this project"}
+                  </p>
+                </div>
+              </div>
+              <span
+                className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full border ${
+                  isFirm
+                    ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/25"
+                    : "bg-paperdim text-inksoft border-line"
+                }`}
+              >
+                {isFirm ? "Firm Account" : p.profiles?.account_type === "client" ? "Client Account" : "Architect"}
+              </span>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-5 items-start">
+              <Avatar tag={initials(ownerName)} size={68} src={p.profiles?.avatar_url} />
+
+              <div className="flex-1 min-w-0 space-y-3">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-display font-extrabold text-[19px] sm:text-[21px] text-ink break-words">
+                      {ownerName}
+                    </h3>
+                    {isFirmVerified ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-0.5 rounded-full border border-emerald-500 text-emerald-500 bg-emerald-500/10">
+                        <Icon name="check" size={11} /> Verified Firm
+                      </span>
+                    ) : isOwnerVerified ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full border border-emerald-500 text-emerald-500 bg-emerald-500/10">
+                        <IconShieldCheck size={12} className="text-emerald-500 shrink-0" /> Verified
+                      </span>
+                    ) : null}
+                  </div>
+
+                  {isFirm && (ownerFirm?.company_type || ownerFirm?.district) ? (
+                    <p className="text-[13px] text-accent font-medium mt-1">
+                      {ownerFirm.company_type || "Architecture Studio"}
+                      {ownerFirm.district ? ` • ${ownerFirm.district}` : ""}
+                      {ownerFirm.year_founded ? ` • Est. ${ownerFirm.year_founded}` : ""}
+                    </p>
+                  ) : p.profiles?.specialty ? (
+                    <p className="text-[13px] text-accent font-medium mt-1">
+                      {p.profiles.specialty}
+                    </p>
+                  ) : p.profiles?.agent_code ? (
+                    <p className="text-[12px] font-mono text-inksoft mt-1">
+                      {p.profiles.agent_code}
+                    </p>
+                  ) : null}
+                </div>
+
+                {(ownerFirm?.description || p.profiles?.bio) && (
+                  <p className="text-[13.5px] text-inksoft leading-relaxed whitespace-pre-wrap break-words">
+                    {ownerFirm?.description || p.profiles?.bio}
+                  </p>
+                )}
+
+                {/* Skills tags for architects */}
+                {!isFirm && p.profiles?.skills && p.profiles.skills.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {p.profiles.skills.map((s) => (
+                      <span
+                        key={s}
+                        className="text-[11px] font-medium px-2 py-0.5 rounded-[4px] bg-paperdim text-inksoft border border-line"
+                      >
+                        {s}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {/* Metadata & Key Info Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 pt-3 border-t border-line text-[12.5px]">
+                  {isFirm && ownerFirm?.contact_person_name && (
+                    <div className="flex flex-col">
+                      <span className="text-[10.5px] uppercase tracking-wide text-inksoft font-medium">Contact Person</span>
+                      <span className="text-ink font-medium mt-0.5 truncate">
+                        {ownerFirm.contact_person_name}
+                        {ownerFirm.contact_person_role ? ` (${ownerFirm.contact_person_role})` : ""}
+                      </span>
+                    </div>
+                  )}
+
+                  {isFirm && ownerFirm?.website && (
+                    <div className="flex flex-col min-w-0">
+                      <span className="text-[10.5px] uppercase tracking-wide text-inksoft font-medium">Website</span>
+                      <a
+                        href={ownerFirm.website.startsWith("http") ? ownerFirm.website : `https://${ownerFirm.website}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-accent font-medium mt-0.5 truncate hover:underline"
+                      >
+                        {ownerFirm.website.replace(/^https?:\/\//, "")}
+                      </a>
+                    </div>
+                  )}
+
+                  <div className="flex flex-col">
+                    <span className="text-[10.5px] uppercase tracking-wide text-inksoft font-medium">Rating</span>
+                    <span className="inline-flex items-center gap-1 text-ink font-semibold mt-0.5">
+                      <IconStar size={12} className="text-[var(--amber,#D7A354)] shrink-0" />
+                      {ownerRating ? `${ownerRating} / 5.0` : "New (No reviews yet)"}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col">
+                    <span className="text-[10.5px] uppercase tracking-wide text-inksoft font-medium">Completed Projects</span>
+                    <span className="text-ink font-semibold mt-0.5">
+                      {p.profiles?.completed_count || 0}
+                    </span>
+                  </div>
+
+                  {!isFirm && p.profiles?.id && p.profiles?.account_type !== "client" && (
+                    <div className="flex flex-col justify-end">
+                      <Link
+                        href={`/agents/${p.profiles.id}`}
+                        className="text-accent font-medium hover:underline inline-flex items-center gap-1 text-[12.5px]"
+                      >
+                        View full agent profile &rarr;
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </section>
 
           {/* Project files */}
           {otherFiles.length > 0 && (

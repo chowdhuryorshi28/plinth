@@ -135,6 +135,16 @@ export default function AdminFirmsPage() {
         })
         .eq("id", item.profile_id);
 
+      // Also mirror to any submitted profile_verifications document
+      await supabase
+        .from("profile_verifications")
+        .update({
+          status: newStatus,
+          rejection_reason: isApprove ? null : rejectReason.trim(),
+          reviewed_at: now,
+        })
+        .eq("user_id", item.profile_id);
+
       // Add notification
       await supabase.from("notifications").insert({
         user_id: item.profile_id,

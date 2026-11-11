@@ -525,7 +525,7 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
               <div className="flex items-center justify-center gap-6 mt-5 pt-5 border-t border-line">
                 <div className="text-center">
                   <div className="flex items-center justify-center gap-1 text-[15px] font-display font-bold text-ink">
-                    <IconStar size={13} className="text-accent" /> {otherRating || "New"}
+                    <IconStar size={13} className="text-[var(--amber,#D7A354)]" /> {otherRating || "New"}
                   </div>
                   <div className="text-[10.5px] text-inksoft mt-0.5">Rating</div>
                 </div>

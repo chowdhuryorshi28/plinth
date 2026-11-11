@@ -26,7 +26,7 @@ function AgentCard({ a }) {
       </div>
       <div className="mt-auto pt-3 border-t border-line flex items-center justify-between">
         <div className="flex items-center gap-1.5 text-[13px] text-ink font-medium">
-          <IconStar size={14} className="text-accent" /> {rating || "New"}
+          <IconStar size={14} className="text-[var(--amber,#D7A354)]" /> {rating || "New"}
         </div>
         <div className="text-[12px] text-inksoft">{a.completed_count} completed</div>
       </div>

@@ -122,7 +122,20 @@ export const StatusBadge = ({ status }) => {
   );
 };
 export const IconBriefcase = (p) => <Icon {...p}><rect x="2" y="7" width="20" height="14" rx="2" /><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" /></Icon>;
-export const IconStar = (p) => <Icon {...p}><path d="M12 3.5l2.6 5.6 6 .7-4.4 4.1 1.2 6-5.4-3-5.4 3 1.2-6L3.4 9.8l6-.7L12 3.5Z" /></Icon>;
+export const IconStar = ({ size = 16, className = "text-[var(--amber,#D7A354)]", ...props }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    className={`shrink-0 ${className}`}
+    aria-hidden="true"
+    focusable="false"
+    {...props}
+  >
+    <path d="M12 3.5l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 17l-5.4 3 1.2-6L3.3 9.8l6.1-.7z" />
+  </svg>
+);
 export const IconDot = (p) => <Icon {...p}><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" /></Icon>;
 export const IconMenu = (p) => <Icon {...p}><path d="M3 6h18" /><path d="M3 12h18" /><path d="M3 18h18" /></Icon>;
 export const IconX = (p) => <Icon {...p}><path d="M18 6 6 18" /><path d="M6 6l12 12" /></Icon>;
