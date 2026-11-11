@@ -16,17 +16,6 @@ const COMPANY_TYPES = [
   "Other",
 ];
 
-const DISALLOWED_EMAIL_DOMAINS = [
-  "gmail.com",
-  "yahoo.com",
-  "hotmail.com",
-  "outlook.com",
-  "live.com",
-  "icloud.com",
-  "aol.com",
-  "msn.com",
-];
-
 export default function SignupPage() {
   const supabase = createClient();
   const router = useRouter();
@@ -71,17 +60,12 @@ export default function SignupPage() {
       errors.companyName = "Company name must be between 3 and 80 characters.";
     }
 
-    // Company Email
+    // Company Email (any valid email allowed)
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail) {
       errors.email = "Company email is required.";
-    } else {
-      const emailDomain = cleanEmail.split("@")[1]?.toLowerCase();
-      if (!emailDomain || !cleanEmail.includes("@") || cleanEmail.split("@")[0].length === 0) {
-        errors.email = "Please enter a valid email address.";
-      } else if (DISALLOWED_EMAIL_DOMAINS.includes(emailDomain)) {
-        errors.email = "Free public email providers (Gmail, Yahoo, Hotmail, Outlook) are not allowed. Please use your official company domain email.";
-      }
+    } else if (!cleanEmail.includes("@") || !cleanEmail.includes(".") || cleanEmail.split("@")[0].length === 0) {
+      errors.email = "Please enter a valid email address.";
     }
 
     // Website (optional, but must be valid URL if provided)
@@ -100,13 +84,7 @@ export default function SignupPage() {
       }
     }
 
-    // If website is given, company email domain must match it
-    if (website.trim() && parsedHost && !errors.email) {
-      const emailDomain = cleanEmail.split("@")[1]?.toLowerCase();
-      if (emailDomain && !emailDomain.endsWith(parsedHost) && !parsedHost.endsWith(emailDomain)) {
-        errors.email = `Company email domain (@${emailDomain}) must match your website domain (${parsedHost}).`;
-      }
-    }
+
 
     // Contact Person
     if (!contactName.trim() || contactName.trim().length < 2) {
@@ -425,7 +403,7 @@ export default function SignupPage() {
                 }`}
               />
               <p className="text-[11.5px] text-inksoft mt-1">
-                Must be an official domain email (e.g. name@firm.com). Free email providers like Gmail or Yahoo are not permitted.
+                Your primary contact and login email address.
               </p>
               {fieldErrors.email && (
                 <p className="text-[12px] text-red-500 mt-1 font-medium">{fieldErrors.email}</p>

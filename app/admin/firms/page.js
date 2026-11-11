@@ -6,12 +6,12 @@ import { checkIsAdmin } from "../../../lib/admin";
 import { Avatar, initials } from "../../../components/ui";
 
 const QUICK_REJECTION_REASONS = [
-  "Company email domain does not match official company website",
-  "Free public email provider (Gmail, Yahoo, etc.) used instead of company domain",
   "Company details or registration could not be confirmed",
   "Invalid or unreachable company website URL provided",
   "Contact person information is incomplete",
+  "Firm does not operate within the architecture or design sector",
   "Duplicate company account already exists",
+  "Provided business information appears invalid or fraudulent",
 ];
 
 const fmt = (ts) => (ts ? new Date(ts).toLocaleString() : "");
