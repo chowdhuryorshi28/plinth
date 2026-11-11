@@ -10,11 +10,11 @@ import Link from "next/link";
 export default function NavBar() {
   const supabase = createClient();
   const router = useRouter();
- 
-  const [user, setUser] = useState(null);   // the Supabase auth user (or null)
-  const [profile, setProfile] = useState(null); // our own "profiles" row for that user
-const [mobileOpen, setMobileOpen] = useState(false);
-const [isAdmin, setIsAdmin] = useState(false);
+
+  const [user, setUser] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifications, setNotifications] = useState([]);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -26,12 +26,10 @@ const [isAdmin, setIsAdmin] = useState(false);
   const mountedAtRef = useRef(Date.now());
 
   useEffect(() => {
-    // Ask Supabase "who is logged in right now?" once on load...
     supabase.auth.getUser().then(({ data }) => {
       hadUserRef.current = !!data.user;
       setUser(data.user || null);
     });
-    // ...and keep listening in case they log in/out in this tab.
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       setUser(session?.user || null);
       if (event === "INITIAL_SESSION") {
@@ -40,7 +38,6 @@ const [isAdmin, setIsAdmin] = useState(false);
         hadUserRef.current = false;
       } else if (event === "SIGNED_IN" && session && !hadUserRef.current) {
         hadUserRef.current = true;
-        // replay the logo animation on a real login (not on page load or tab refocus)
         if (Date.now() - mountedAtRef.current > 1500) setLogoKey((k) => k + 1);
       }
     });
@@ -48,9 +45,9 @@ const [isAdmin, setIsAdmin] = useState(false);
   }, []);
 
   useEffect(() => {
-  if (!user) { setProfile(null); setIsAdmin(false); return; }
+    if (!user) { setProfile(null); setIsAdmin(false); return; }
     supabase.from("profiles").select("*").eq("id", user.id).single()
-   .then(({ data }) => setProfile(data || null));
+      .then(({ data }) => setProfile(data || null));
     checkIsAdmin(supabase).then((ok) => setIsAdmin(ok));
   }, [user]);
 
@@ -68,7 +65,8 @@ const [isAdmin, setIsAdmin] = useState(false);
     const interval = setInterval(checkUnread, 8000);
     return () => clearInterval(interval);
   }, [user]);
-    useEffect(() => {
+
+  useEffect(() => {
     if (!user) { setNotifications([]); setNotifUnread(0); return; }
     const loadNotifs = () => {
       supabase
@@ -87,7 +85,7 @@ const [isAdmin, setIsAdmin] = useState(false);
     return () => clearInterval(interval);
   }, [user]);
 
- useEffect(() => {
+  useEffect(() => {
     if (!user) return;
     const timer = setInterval(() => {
       supabase.from("profiles").select("suspended_at").eq("id", user.id).single()
@@ -129,59 +127,94 @@ const [isAdmin, setIsAdmin] = useState(false);
     router.push("/");
     router.refresh();
   };
-  const toggleMode = async () => {
-    const next = profile?.current_mode === "agent" ? "client" : "agent";
-    await supabase.from("profiles").update({ current_mode: next }).eq("id", user.id);
-    setProfile((p) => ({ ...p, current_mode: next }));
-    router.refresh();
-  };
+
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-paper/90 backdrop-blur">
+    <header className="sticky top-0 z-40 border-b border-line bg-paper/90 backdrop-blur shadow-[0_4px_20px_-2px_rgba(0,0,0,0.4)]">
       <div className="max-w-7xl mx-auto px-5 md:px-8 h-16 flex items-center justify-between">
-          <Link href="/" className="flex items-center" aria-label="Plinth home">
+        <Link href="/" className="flex items-center" aria-label="Plinth home">
           <img
             src="/plinth-icon.png"
             alt=""
             draggable={false}
             className="relative z-10 h-9 w-auto shrink-0"
           />
-            <span className="logo-wordmark-clip" style={{ marginLeft: -6, paddingLeft: 8 }}>
+          <span className="logo-wordmark-clip" style={{ marginLeft: -6, paddingLeft: 8 }}>
             <span key={logoKey} className="logo-wordmark text-ink">PLINTH</span>
           </span>
         </Link>
 
-        <nav className="hidden md:flex items-center gap-4">
+        <nav className="hidden md:flex items-center gap-3">
           {user ? (
             <>
-                                       <button
-                onClick={toggleMode}
-                className="flex items-center gap-1.5 text-[13px] font-medium border border-line rounded-full px-1 py-1 hover:border-ink"
+              <PrimaryButton
+                onClick={() => router.push("/post")}
+                className="hover:-translate-y-0.5 hover:shadow-[0_4px_16px_rgba(124,144,242,0.3)] transition-all duration-200 ease-out"
               >
-                <span className={`px-2.5 py-1 rounded-full transition-colors ${profile?.current_mode !== "agent" ? "bg-accent text-white" : "text-inksoft"}`}>Client</span>
-                <span className={`px-2.5 py-1 rounded-full transition-colors ${profile?.current_mode === "agent" ? "bg-[var(--amber)] text-[#1B1505]" : "text-inksoft"}`}>Agent</span>
-              </button>
-                          {profile?.current_mode !== "agent" ? (
-                <PrimaryButton onClick={() => router.push("/post")}><IconPlus size={15} /> Post a Project</PrimaryButton>
-              ) : (
-                <PrimaryButton onClick={() => router.push("/")}>Browse Open Projects</PrimaryButton>
+                <IconPlus size={15} /> Post a Project
+              </PrimaryButton>
+
+              <Link
+                href="/agents"
+                className="relative text-[14px] text-inksoft hover:text-ink px-2.5 py-1.5 rounded-[4px] hover:bg-white/[0.04] transition-all duration-200 ease-out group"
+              >
+                Find Agents
+                <span className="absolute bottom-0.5 left-2.5 right-2.5 h-[1.5px] bg-accent scale-x-0 group-hover:scale-x-100 transition-transform duration-200 ease-out origin-left" />
+              </Link>
+
+              <Link
+                href="/dashboard"
+                className="relative text-[14px] text-inksoft hover:text-ink px-2.5 py-1.5 rounded-[4px] hover:bg-white/[0.04] transition-all duration-200 ease-out group"
+              >
+                Dashboard
+                <span className="absolute bottom-0.5 left-2.5 right-2.5 h-[1.5px] bg-accent scale-x-0 group-hover:scale-x-100 transition-transform duration-200 ease-out origin-left" />
+              </Link>
+
+              <Link
+                href="/earnings"
+                className="relative text-[14px] text-inksoft hover:text-ink px-2.5 py-1.5 rounded-[4px] hover:bg-white/[0.04] transition-all duration-200 ease-out group"
+              >
+                Earnings
+                <span className="absolute bottom-0.5 left-2.5 right-2.5 h-[1.5px] bg-accent scale-x-0 group-hover:scale-x-100 transition-transform duration-200 ease-out origin-left" />
+              </Link>
+
+              {isAdmin && (
+                <Link
+                  href="/admin/overview"
+                  className="relative text-[14px] text-accent hover:text-accentink px-2.5 py-1.5 rounded-[4px] hover:bg-accent/10 transition-all duration-200 ease-out group font-medium"
+                >
+                  Admin
+                  <span className="absolute bottom-0.5 left-2.5 right-2.5 h-[1.5px] bg-accent scale-x-0 group-hover:scale-x-100 transition-transform duration-200 ease-out origin-left" />
+                </Link>
               )}
-                            <Link href="/agents" className="text-[14px] text-inksoft hover:text-ink">Find Agents</Link>
-          <Link href="/dashboard" className="text-[14px] text-inksoft hover:text-ink">Dashboard</Link>
-          <Link href="/earnings" className="text-[14px] text-inksoft hover:text-ink">Earnings</Link>
-         {isAdmin && <Link href="/admin/overview" className="text-[14px] text-accent hover:underline">Admin</Link>}
-              <Link href="/messages" className="relative text-inksoft hover:text-ink p-1" title="Messages" aria-label="Messages">
-                <IconChat size={19} />
+
+              <Link
+                href="/messages"
+                className="group relative p-2 text-inksoft hover:text-ink rounded-full hover:bg-white/[0.04] transition-all duration-200 ease-out"
+                title="Messages"
+                aria-label="Messages"
+              >
+                <div className="transition-transform duration-200 ease-out group-hover:scale-110">
+                  <IconChat size={19} />
+                </div>
                 {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 bg-accent text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center">
+                  <span className="absolute top-0.5 right-0.5 bg-accent text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center">
                     {unreadCount > 9 ? "9+" : unreadCount}
                   </span>
                 )}
               </Link>
-                            <div className="relative">
-                <button onClick={() => setNotifOpen((o) => !o)} className="relative text-inksoft hover:text-ink p-1" title="Notifications" aria-label="Notifications">
-                  <IconBell size={19} />
+
+              <div className="relative">
+                <button
+                  onClick={() => setNotifOpen((o) => !o)}
+                  className="group hover-bell relative p-2 text-inksoft hover:text-ink rounded-full hover:bg-white/[0.04] transition-all duration-200 ease-out"
+                  title="Notifications"
+                  aria-label="Notifications"
+                >
+                  <div className="transition-transform duration-200 ease-out">
+                    <IconBell size={19} />
+                  </div>
                   {notifUnread > 0 && (
-                    <span className="absolute -top-1 -right-1 bg-accent text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center">
+                    <span className="absolute top-0.5 right-0.5 bg-accent text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center">
                       {notifUnread > 9 ? "9+" : notifUnread}
                     </span>
                   )}
@@ -216,16 +249,36 @@ const [isAdmin, setIsAdmin] = useState(false);
                   </div>
                 )}
               </div>
-              <Link href="/profile" className="flex items-center gap-1.5">
-                <Avatar tag={profile ? initials(profile.display_name) : "?"} size={36} src={profile?.avatar_url} />
-                {isOnline && <span className="w-2 h-2 rounded-full bg-emerald-500" title="You're online"></span>}
+
+              <Link href="/profile" className="group flex items-center gap-1.5 p-0.5" title="Profile">
+                <div className="relative rounded-full transition-all duration-200 ease-out group-hover:scale-105 group-hover:ring-2 group-hover:ring-accent/70">
+                  <Avatar tag={profile ? initials(profile.display_name) : "?"} size={36} src={profile?.avatar_url} />
+                  {isOnline && <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-surface" title="You're online"></span>}
+                </div>
               </Link>
-              <button onClick={logout} className="text-[13px] text-inksoft hover:text-ink">Log out</button>
+
+              <button
+                onClick={logout}
+                className="text-[13px] text-inksoft hover:text-red-400 px-2.5 py-1.5 rounded-[4px] hover:bg-red-500/10 transition-colors duration-200 ease-out"
+              >
+                Log out
+              </button>
             </>
           ) : (
             <>
-              <Link href="/login" className="text-[14px] text-inksoft hover:text-ink">Log in</Link>
-              <PrimaryButton onClick={() => router.push("/signup")}>Sign up</PrimaryButton>
+              <Link
+                href="/login"
+                className="relative text-[14px] text-inksoft hover:text-ink px-3 py-1.5 rounded-[4px] hover:bg-white/[0.04] transition-all duration-200 ease-out group"
+              >
+                Log in
+                <span className="absolute bottom-0.5 left-3 right-3 h-[1.5px] bg-accent scale-x-0 group-hover:scale-x-100 transition-transform duration-200 ease-out origin-left" />
+              </Link>
+              <PrimaryButton
+                onClick={() => router.push("/signup")}
+                className="hover:-translate-y-0.5 hover:shadow-[0_4px_16px_rgba(124,144,242,0.3)] transition-all duration-200 ease-out"
+              >
+                Sign up
+              </PrimaryButton>
             </>
           )}
         </nav>
@@ -262,19 +315,13 @@ const [isAdmin, setIsAdmin] = useState(false);
           <Link href="/" onClick={() => setMobileOpen(false)}>Discover</Link>
           {user ? (
             <>
-                            <button onClick={toggleMode} className="text-left text-inksoft">
-                Switch to {profile?.current_mode === "agent" ? "Client" : "Agent"} mode
-              </button>
-              {profile?.current_mode !== "agent" && (
-                <Link href="/post" onClick={() => setMobileOpen(false)}>Post a Project</Link>
-              )}
+              <Link href="/post" onClick={() => setMobileOpen(false)}>Post a Project</Link>
               <Link href="/agents" onClick={() => setMobileOpen(false)}>Find Agents</Link>
-             <Link href="/dashboard" onClick={() => setMobileOpen(false)}>Dashboard</Link>
-         <Link href="/earnings" onClick={() => setMobileOpen(false)}>Earnings</Link>
-          {isAdmin && <Link href="/admin/overview" onClick={() => setMobileOpen(false)}>Admin</Link>}
-
+              <Link href="/dashboard" onClick={() => setMobileOpen(false)}>Dashboard</Link>
+              <Link href="/earnings" onClick={() => setMobileOpen(false)}>Earnings</Link>
+              {isAdmin && <Link href="/admin/overview" onClick={() => setMobileOpen(false)}>Admin</Link>}
               <Link href="/profile" onClick={() => setMobileOpen(false)}>Profile</Link>
-              <button onClick={logout} className="text-left text-inksoft">Log out</button>
+              <button onClick={logout} className="text-left text-inksoft hover:text-red-400 transition-colors duration-200">Log out</button>
             </>
           ) : (
             <>

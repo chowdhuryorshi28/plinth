@@ -21,7 +21,7 @@ function PinIcon() {
 function CoverPlaceholder({ category }) {
   return (
     <div
-      className="w-full h-full flex flex-col items-center justify-center gap-2 bg-[#16150F] text-inksoft"
+      className="w-full h-full flex flex-col items-center justify-center gap-2 bg-[#1E1E1E] text-inksoft"
     >
       <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4"
         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -186,6 +186,24 @@ export default function FeedPage() {
   const [loading, setLoading] = useState(true);
   const [cat, setCat] = useState("All");
   const [query, setQuery] = useState("");
+  const [howItWorksVisible, setHowItWorksVisible] = useState(false);
+  const howItWorksRef = useRef(null);
+
+  useEffect(() => {
+    const el = howItWorksRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setHowItWorksVisible(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.18 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const scrollToResults = () => {
     const el = document.getElementById("open-projects");
@@ -347,11 +365,26 @@ export default function FeedPage() {
         </div>
       </section>
 
-      {/* How It Works Section: Moved BELOW Open Projects */}
-      <section className="max-w-7xl mx-auto px-5 md:px-8 py-14">
-        <h2 className="font-display font-bold text-[22px] text-ink mb-8">How it works</h2>
+      {/* How It Works Section: Scroll-triggered reveal */}
+      <section ref={howItWorksRef} className="max-w-7xl mx-auto px-5 md:px-8 py-14">
+        <div
+          className={`transition-all duration-700 ease-out ${
+            howItWorksVisible
+              ? "opacity-100 translate-y-0"
+              : "opacity-0 translate-y-6"
+          }`}
+        >
+          <h2 className="font-display font-bold text-[22px] text-ink mb-8">How it works</h2>
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-          <div className="border border-line rounded-[14px] bg-surface p-7 shadow-sm hover:border-accent/40 transition-colors">
+          <div
+            className={`border border-line rounded-[14px] bg-surface p-7 shadow-sm hover:border-accent/40 transition-all duration-700 ease-out ${
+              howItWorksVisible
+                ? "opacity-100 translate-y-0"
+                : "opacity-0 translate-y-8"
+            }`}
+            style={{ transitionDelay: howItWorksVisible ? "100ms" : "0ms" }}
+          >
             <div className="w-8 h-8 rounded-full bg-paperdim border border-line flex items-center justify-center font-mono text-[12px] font-bold text-accent mb-4">
               01
             </div>
@@ -361,7 +394,14 @@ export default function FeedPage() {
             </p>
           </div>
 
-          <div className="border border-line rounded-[14px] bg-surface p-7 shadow-sm hover:border-accent/40 transition-colors">
+          <div
+            className={`border border-line rounded-[14px] bg-surface p-7 shadow-sm hover:border-accent/40 transition-all duration-700 ease-out ${
+              howItWorksVisible
+                ? "opacity-100 translate-y-0"
+                : "opacity-0 translate-y-8"
+            }`}
+            style={{ transitionDelay: howItWorksVisible ? "250ms" : "0ms" }}
+          >
             <div className="w-8 h-8 rounded-full bg-paperdim border border-line flex items-center justify-center font-mono text-[12px] font-bold text-accent mb-4">
               02
             </div>
@@ -371,7 +411,14 @@ export default function FeedPage() {
             </p>
           </div>
 
-          <div className="border border-line rounded-[14px] bg-surface p-7 shadow-sm hover:border-accent/40 transition-colors">
+          <div
+            className={`border border-line rounded-[14px] bg-surface p-7 shadow-sm hover:border-accent/40 transition-all duration-700 ease-out ${
+              howItWorksVisible
+                ? "opacity-100 translate-y-0"
+                : "opacity-0 translate-y-8"
+            }`}
+            style={{ transitionDelay: howItWorksVisible ? "400ms" : "0ms" }}
+          >
             <div className="w-8 h-8 rounded-full bg-paperdim border border-line flex items-center justify-center font-mono text-[12px] font-bold text-accent mb-4">
               03
             </div>

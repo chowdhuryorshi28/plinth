@@ -16,7 +16,7 @@ export default function RootLayout({ children }) {
       <head>
     <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="icon" href="/icons/icon-192.png" type="image/png" sizes="192x192" />
-        <meta name="theme-color" content="#16150f" />
+        <meta name="theme-color" content="#1E1E1E" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-title" content="Plinth" />
