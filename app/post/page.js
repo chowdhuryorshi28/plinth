@@ -41,9 +41,9 @@ function FieldError({ message }) {
 }
 
 const fieldClass = (err) =>
-  `w-full h-11 px-4 rounded-[4px] border text-[14px] text-ink ${err ? "border-red-500" : "border-line"}`;
+  `w-full h-11 px-4 rounded-[8px] border text-[14px] text-ink bg-surface focus:outline-none focus:border-accent transition-colors ${err ? "border-red-500" : "border-line"}`;
 const areaClass = (err) =>
-  `w-full px-4 py-3 rounded-[4px] border text-[14px] text-ink resize-none ${err ? "border-red-500" : "border-line"}`;
+  `w-full px-4 py-3 rounded-[8px] border text-[14px] text-ink bg-surface resize-none focus:outline-none focus:border-accent transition-colors ${err ? "border-red-500" : "border-line"}`;
 
 export default function PostProjectPage() {
   const supabase = createClient();
@@ -249,7 +249,7 @@ export default function PostProjectPage() {
         </div>
       )}
 
-      <form onSubmit={submit} noValidate className="border border-line rounded-[6px] bg-surface p-6 md:p-8 space-y-5">
+      <form onSubmit={submit} noValidate className="border border-line rounded-[14px] bg-surface p-6 md:p-8 space-y-5 shadow-sm">
         <div>
           <label htmlFor="title" className="text-[12.5px] text-inksoft mb-1.5 block">Project title</label>
           <input id="title" name="title" value={form.title} onChange={(e) => update("title", e.target.value)}

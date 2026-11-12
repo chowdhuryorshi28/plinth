@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "../../lib/supabase/client";
+import { IconBell, IconCheck } from "../../components/ui";
 
 export default function NotificationsPage() {
   const supabase = createClient();
@@ -49,37 +50,91 @@ export default function NotificationsPage() {
 
   const unreadCount = notifications.filter((n) => !n.read_at).length;
 
-  if (user === undefined) return <div className="max-w-2xl mx-auto px-5 py-16 text-inksoft">Loading…</div>;
-  if (!user) return <div className="max-w-2xl mx-auto px-5 py-16 text-inksoft">Log in to see your notifications.</div>;
+  if (user === undefined) {
+    return (
+      <div className="max-w-2xl mx-auto px-5 py-16 text-center text-inksoft animate-pulse">
+        Loading notifications…
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="max-w-md mx-auto px-5 py-16 text-center space-y-4">
+        <h2 className="font-display font-extrabold text-[22px] text-ink">Sign in required</h2>
+        <p className="text-[14px] text-inksoft">Log in to view your notifications and updates.</p>
+        <button
+          type="button"
+          onClick={() => router.push("/login")}
+          className="px-5 py-2.5 rounded-[8px] bg-ink text-paper text-[13.5px] font-medium"
+        >
+          Go to login
+        </button>
+      </div>
+    );
+  }
 
   return (
-    <div className="max-w-2xl mx-auto px-5 md:px-8 py-10">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="font-display font-extrabold text-[26px] text-ink">Notifications</h1>
+    <div className="max-w-2xl mx-auto px-5 md:px-8 py-10 space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display font-extrabold text-[28px] text-ink tracking-tight">Notifications</h1>
+          <p className="text-[13.5px] text-inksoft mt-0.5">
+            {unreadCount > 0 ? `${unreadCount} unread notification${unreadCount !== 1 ? "s" : ""}` : "All caught up"}
+          </p>
+        </div>
         {unreadCount > 0 && (
-          <button onClick={markAllRead} className="text-[13px] text-accent hover:underline">Mark all read</button>
+          <button
+            type="button"
+            onClick={markAllRead}
+            className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-accent hover:underline px-3 py-1.5 rounded-[8px] border border-line bg-surface hover:bg-paperdim transition-colors"
+          >
+            <IconCheck size={14} /> Mark all read
+          </button>
         )}
       </div>
 
+      {/* List */}
       {notifications.length === 0 ? (
-        <p className="text-[13.5px] text-inksoft">No notifications yet.</p>
+        <div className="border border-dashed border-line rounded-[14px] bg-surface p-12 text-center text-inksoft space-y-3">
+          <div className="w-12 h-12 rounded-full bg-paperdim flex items-center justify-center mx-auto text-inksoft">
+            <IconBell size={20} />
+          </div>
+          <p className="font-display font-medium text-[16px] text-ink">No notifications yet</p>
+          <p className="text-[13px] max-w-xs mx-auto">
+            You will receive updates here when someone messages you, accepts a deal, or comments on your projects.
+          </p>
+        </div>
       ) : (
-        <div className="border border-line rounded-[6px] bg-surface divide-y divide-line overflow-hidden">
-          {notifications.map((n) => (
-            <button
-              key={n.id}
-              onClick={() => openNotif(n)}
-              className={`w-full text-left px-5 py-4 hover:bg-paperdim/60 ${!n.read_at ? "bg-accent/5" : ""}`}
-            >
-              <div className="flex items-start gap-3">
-                {!n.read_at && <span className="w-1.5 h-1.5 rounded-full bg-accent mt-1.5 shrink-0"></span>}
-                <div className="min-w-0">
-                  <p className="text-[13.5px] text-ink leading-snug">{n.message}</p>
-                  <p className="text-[11px] text-inksoft mt-1">{timeAgo(n.created_at)}</p>
+        <div className="border border-line rounded-[14px] bg-surface divide-y divide-line overflow-hidden shadow-sm">
+          {notifications.map((n) => {
+            const isUnread = !n.read_at;
+            return (
+              <button
+                key={n.id}
+                type="button"
+                onClick={() => openNotif(n)}
+                className={`w-full text-left px-5 py-4 transition-colors flex items-start gap-3.5 hover:bg-paperdim/50 ${
+                  isUnread ? "bg-accent/5 font-medium" : ""
+                }`}
+              >
+                <div className="mt-1 shrink-0">
+                  {isUnread ? (
+                    <span className="block w-2.5 h-2.5 rounded-full bg-accent ring-4 ring-accent/15"></span>
+                  ) : (
+                    <span className="block w-2 h-2 rounded-full bg-line"></span>
+                  )}
                 </div>
-              </div>
-            </button>
-          ))}
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className={`text-[13.5px] leading-relaxed break-words ${isUnread ? "text-ink" : "text-inksoft"}`}>
+                    {n.message}
+                  </p>
+                  <p className="text-[11px] text-inksoft font-mono">{timeAgo(n.created_at)}</p>
+                </div>
+              </button>
+            );
+          })}
         </div>
       )}
     </div>

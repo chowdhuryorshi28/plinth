@@ -77,7 +77,7 @@ export default function MessagesPage() {
         <p className="text-[13.5px] text-inksoft">No conversations yet.</p>
       )}
 
-      <div className="border border-line rounded-[6px] bg-surface divide-y divide-line overflow-hidden">
+      <div className="border border-line rounded-[14px] bg-surface divide-y divide-line overflow-hidden shadow-sm">
         {threads.map((t) => {
           const isOwner = t.owner_id === user.id;
           const otherName = isOwner ? t.helper?.display_name : t.owner?.display_name;

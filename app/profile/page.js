@@ -666,14 +666,32 @@ export default function ProfilePage() {
               )}
               <p className="text-[13px] text-inksoft mt-1 font-mono">{profile.agent_code}</p>
 
-              <div className="flex flex-wrap gap-10 mt-5">
+              <div className="flex flex-wrap items-center gap-8 mt-5">
                 <div>
-                  <div className="flex items-center gap-1.5 text-[20px] font-display font-bold text-ink"><IconStar size={16} className="text-[var(--amber,#D7A354)]" />{rating}</div>
-                  <div className="text-[12px] text-inksoft mt-0.5">Rating</div>
+                  <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[8px] bg-paperdim/80 border border-line">
+                    <div className="flex items-center gap-0.5">
+                      {Array.from({ length: 5 }).map((_, i) => (
+                        <IconStar
+                          key={i}
+                          size={14}
+                          className={i < Math.round(Number(rating) || 5) ? "text-[var(--amber,#D7A354)]" : "text-line"}
+                        />
+                      ))}
+                    </div>
+                    <div className="flex items-baseline gap-1 text-[13px] ml-1">
+                      <span className="font-display font-bold text-ink">
+                        {rating || "5.0"}
+                      </span>
+                      <span className="text-[11px] text-inksoft">/ 5.0</span>
+                    </div>
+                  </div>
+                  <div className="text-[12px] text-inksoft mt-1.5">
+                    Rating ({profile.rating_count || 0} review{profile.rating_count !== 1 ? "s" : ""})
+                  </div>
                 </div>
                 <div>
-                  <div className="text-[20px] font-display font-bold text-ink">{profile.completed_count}</div>
-                  <div className="text-[12px] text-inksoft mt-0.5">Completed projects</div>
+                  <div className="text-[20px] font-display font-bold text-ink">{profile.completed_count || 0}</div>
+                  <div className="text-[12px] text-inksoft mt-1">Completed projects</div>
                 </div>
               </div>
 

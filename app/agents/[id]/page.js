@@ -21,6 +21,7 @@ export default function AgentPublicProfilePage() {
   const router = useRouter();
   const supabase = createClient();
   const [agent, setAgent] = useState(undefined);
+  const [firm, setFirm] = useState(null);
   const [portfolio, setPortfolio] = useState([]);
   const [ratings, setRatings] = useState([]);
   const [user, setUser] = useState(undefined);
@@ -34,7 +35,13 @@ export default function AgentPublicProfilePage() {
 
   useEffect(() => {
     supabase.from("profiles").select("*").eq("id", id).single()
-      .then(({ data }) => setAgent(data || null));
+      .then(({ data }) => {
+        setAgent(data || null);
+        if (data) {
+          supabase.from("firms").select("*").eq("profile_id", id).maybeSingle()
+            .then(({ data: fData }) => setFirm(fData || null));
+        }
+      });
     supabase.from("portfolio_items").select("*").eq("profile_id", id)
       .order("created_at", { ascending: false })
       .then(({ data }) => setPortfolio(data || []));
@@ -70,8 +77,11 @@ export default function AgentPublicProfilePage() {
 
   const rating = agent.rating_count ? (agent.rating_sum / agent.rating_count).toFixed(1) : null;
   const isSelf = user && user.id === id;
-  const isVerified = agent.verification_status === "verified";
+  const isFirm = !!firm || agent.account_type === "firm";
+  const isFirmVerified = isFirm && (firm?.verification_status === "verified" || agent.verification_status === "verified");
+  const isVerified = isFirmVerified || agent.verification_status === "verified";
   const avgRating = agent.rating_count ? agent.rating_sum / agent.rating_count : 0;
+  const displayName = firm?.company_name || agent.display_name;
 
   return (
     <div className="max-w-4xl mx-auto px-5 md:px-8 py-8 space-y-6">
@@ -91,26 +101,76 @@ export default function AgentPublicProfilePage() {
         <div className="flex flex-col sm:flex-row gap-6">
           {/* Avatar */}
           <div className="relative shrink-0 self-start">
-            <Avatar tag={initials(agent.display_name)} size={92} src={agent.avatar_url} />
+            <Avatar tag={initials(displayName)} size={92} src={agent.avatar_url} />
           </div>
 
           {/* Header info */}
           <div className="flex-1 min-w-0">
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="font-display font-extrabold text-[26px] sm:text-[28px] text-ink break-words">
-                {agent.display_name}
+                {displayName}
               </h1>
-              <VerifiedBadge verified={agent.email_verified} />
-              {isVerified && (
-                <VerificationStatusBadge status="verified" />
+              {isFirm ? (
+                isFirmVerified ? (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border border-emerald-500/30 text-emerald-500 bg-emerald-500/10">
+                    <Icon name="check" size={12} /> Verified Firm
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-0.5 rounded-full border border-amber-500/30 text-amber-500 bg-amber-500/10">
+                    Pending Verification
+                  </span>
+                )
+              ) : (
+                <>
+                  <VerifiedBadge verified={agent.email_verified} />
+                  {isVerified && (
+                    <VerificationStatusBadge status="verified" />
+                  )}
+                </>
               )}
             </div>
 
-            {agent.specialty && (
-              <p className="text-[13.5px] text-accent font-medium mt-1">{agent.specialty}</p>
+            {isFirm ? (
+              <p className="text-[13.5px] text-accent font-medium mt-1">
+                {firm?.company_type || "Architecture Studio"}
+                {firm?.district ? ` • ${firm.district}` : ""}
+                {firm?.year_founded ? ` • Est. ${firm.year_founded}` : ""}
+              </p>
+            ) : (
+              agent.specialty && (
+                <p className="text-[13.5px] text-accent font-medium mt-1">{agent.specialty}</p>
+              )
             )}
             {agent.agent_code && (
               <p className="text-[12px] text-inksoft font-mono mt-0.5">{agent.agent_code}</p>
+            )}
+
+            {/* Firm metadata details if available */}
+            {isFirm && firm && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-paperdim/50 rounded-[8px] p-3.5 border border-line text-[12.5px] mt-4">
+                {firm.company_email && (
+                  <div>
+                    <span className="text-[11px] uppercase tracking-wide text-inksoft block">Company Email</span>
+                    <span className="text-ink font-mono">{firm.company_email}</span>
+                  </div>
+                )}
+                {firm.website && (
+                  <div>
+                    <span className="text-[11px] uppercase tracking-wide text-inksoft block">Website</span>
+                    <a href={firm.website} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline font-mono break-all">
+                      {firm.website}
+                    </a>
+                  </div>
+                )}
+                {firm.contact_person_name && (
+                  <div>
+                    <span className="text-[11px] uppercase tracking-wide text-inksoft block">Contact Person</span>
+                    <span className="text-ink font-medium">
+                      {firm.contact_person_name} {firm.contact_person_role ? `(${firm.contact_person_role})` : ""}
+                    </span>
+                  </div>
+                )}
+              </div>
             )}
 
             {/* Stats Row */}
@@ -145,11 +205,11 @@ export default function AgentPublicProfilePage() {
               </div>
             </div>
 
-            {/* Bio */}
-            {agent.bio && (
+            {/* Bio / Description */}
+            {(firm?.description || agent.bio) && (
               <div className="border-t border-line mt-6 pt-5">
                 <p className="text-[13.5px] text-inksoft leading-relaxed break-words">
-                  {agent.bio}
+                  {firm?.description || agent.bio}
                 </p>
               </div>
             )}
@@ -275,8 +335,8 @@ export default function AgentPublicProfilePage() {
         )}
       </section>
 
-      {/* ── Education ── */}
-      {education.length > 0 && (
+      {/* ── Education (Hidden for Firms) ── */}
+      {!isFirm && education.length > 0 && (
         <section className="border border-line rounded-[14px] bg-surface p-6 md:p-7 space-y-5">
           <div className="flex items-center gap-2.5 pb-4 border-b border-line">
             <div className="w-8 h-8 rounded-[10px] border border-line bg-paperdim flex items-center justify-center text-accent shrink-0">

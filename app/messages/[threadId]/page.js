@@ -329,7 +329,7 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
       <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr_260px] gap-5 flex-1 min-h-0 min-w-0">
 
         {/* Left: conversation list, desktop only */}
-        <div className="hidden lg:flex flex-col border border-line rounded-[6px] bg-surface overflow-hidden min-h-0">
+        <div className="hidden lg:flex flex-col border border-line rounded-[14px] bg-surface overflow-hidden min-h-0 shadow-sm">
           <div className="px-4 py-3.5 border-b border-line font-display font-bold text-[14px] text-ink">Messages</div>
           <div className="flex-1 overflow-y-auto divide-y divide-line">
             {threadList.map((t) => {
@@ -365,7 +365,7 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
         </div>
 
         {/* Center: conversation */}
-          <div className="border border-line rounded-[6px] bg-surface flex flex-col overflow-hidden min-h-0">
+        <div className="border border-line rounded-[14px] bg-surface flex flex-col overflow-hidden min-h-0 shadow-sm">
           <div className="flex items-center gap-3 px-5 py-4 border-b border-line shrink-0">
             <Avatar tag={initials(otherName || "Agent")} size={32} src={otherAvatar} />
             <div className="min-w-0">
@@ -512,7 +512,7 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
         </div>
 
         {/* Right: the other person's info, desktop only */}
-        <div className="hidden lg:block border border-line rounded-[6px] bg-surface p-5 overflow-y-auto min-h-0">
+        <div className="hidden lg:block border border-line rounded-[14px] bg-surface p-5 overflow-y-auto min-h-0 shadow-sm">
           <div className="flex flex-col items-center text-center">
             <Avatar tag={initials(otherName || "Agent")} size={64} src={otherAvatar} />
             <h3 className="font-display font-bold text-[16px] text-ink mt-3">{otherName || "Agent"}</h3>

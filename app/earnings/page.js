@@ -152,70 +152,70 @@ export default function EarningsPage() {
       </div>
 
       <div className="grid grid-cols-2 gap-4">
-        <div className="border border-line rounded-[6px] bg-surface p-5">
-          <div className="text-[10.5px] uppercase tracking-wide text-inksoft">In progress</div>
-          <div className="text-[24px] font-mono font-bold text-ink mt-1">{money(inProgress)}</div>
-          <div className="text-[12px] text-inksoft mt-1">From deals not yet completed, after the 10% fee</div>
+        <div className="border border-line rounded-[14px] bg-surface p-5 md:p-6 space-y-1">
+          <div className="text-[11px] uppercase tracking-wider text-inksoft font-medium">In progress</div>
+          <div className="text-[24px] md:text-[26px] font-mono font-bold text-ink">{money(inProgress)}</div>
+          <div className="text-[12px] text-inksoft">From deals not yet completed, after the 10% fee</div>
         </div>
-        <div className="border border-line rounded-[6px] bg-surface p-5">
-          <div className="text-[10.5px] uppercase tracking-wide text-inksoft">Pending release</div>
-          <div className="text-[24px] font-mono font-bold text-inksoft mt-1">{money(summary.pending)}</div>
-          <div className="text-[12px] text-inksoft mt-1">Released {holdText}</div>
+        <div className="border border-line rounded-[14px] bg-surface p-5 md:p-6 space-y-1">
+          <div className="text-[11px] uppercase tracking-wider text-inksoft font-medium">Pending release</div>
+          <div className="text-[24px] md:text-[26px] font-mono font-bold text-inksoft">{money(summary.pending)}</div>
+          <div className="text-[12px] text-inksoft">Released {holdText}</div>
         </div>
-        <div className="border border-line rounded-[6px] bg-surface p-5">
-          <div className="text-[10.5px] uppercase tracking-wide text-inksoft">Available to withdraw</div>
-          <div className="text-[24px] font-mono font-bold text-accent mt-1">{money(summary.available)}</div>
-          <div className="text-[12px] text-inksoft mt-1">Released earnings and refunds</div>
+        <div className="border border-line rounded-[14px] bg-surface p-5 md:p-6 space-y-1">
+          <div className="text-[11px] uppercase tracking-wider text-inksoft font-medium">Available to withdraw</div>
+          <div className="text-[24px] md:text-[26px] font-mono font-bold text-accent">{money(summary.available)}</div>
+          <div className="text-[12px] text-inksoft">Released earnings and refunds</div>
         </div>
-        <div className="border border-line rounded-[6px] bg-surface p-5">
-          <div className="text-[10.5px] uppercase tracking-wide text-inksoft">Paid out</div>
-          <div className="text-[24px] font-mono font-bold text-ink mt-1">{money(paidOut)}</div>
-          <div className="text-[12px] text-inksoft mt-1">Sent to your bKash. Total earned: {money(totalEarned)}</div>
+        <div className="border border-line rounded-[14px] bg-surface p-5 md:p-6 space-y-1">
+          <div className="text-[11px] uppercase tracking-wider text-inksoft font-medium">Paid out</div>
+          <div className="text-[24px] md:text-[26px] font-mono font-bold text-ink">{money(paidOut)}</div>
+          <div className="text-[12px] text-inksoft">Sent to your bKash. Total earned: {money(totalEarned)}</div>
         </div>
       </div>
 
       {asClient.length > 0 && (
-        <div className="border border-line rounded-[6px] bg-surface p-5 flex flex-wrap gap-8">
+        <div className="border border-line rounded-[14px] bg-surface p-5 md:p-6 flex flex-wrap gap-8">
           <div>
-            <div className="text-[10.5px] uppercase tracking-wide text-inksoft">Spent on deals (as a client)</div>
-            <div className="text-[18px] font-mono font-bold text-ink mt-1">{money(spent)}</div>
+            <div className="text-[11px] uppercase tracking-wider text-inksoft font-medium">Spent on deals (as a client)</div>
+            <div className="text-[20px] font-mono font-bold text-ink mt-1">{money(spent)}</div>
           </div>
           <div>
-            <div className="text-[10.5px] uppercase tracking-wide text-inksoft">Refunded</div>
-            <div className="text-[18px] font-mono font-bold text-ink mt-1">{money(refunded)}</div>
+            <div className="text-[11px] uppercase tracking-wider text-inksoft font-medium">Refunded</div>
+            <div className="text-[20px] font-mono font-bold text-ink mt-1">{money(refunded)}</div>
           </div>
         </div>
       )}
 
-      <div className="border border-line rounded-[6px] bg-surface p-5 space-y-3">
-        <h2 className="font-display font-bold text-[15px] text-ink">Withdraw</h2>
-        <p className="text-[12.5px] text-inksoft">
-          You can withdraw up to <span className="font-mono text-ink">{money(summary.available)}</span> (minimum {money(minWithdrawal)}).
-          We send the money to your bKash number by hand, so it can take a little while.
+      <div className="border border-line rounded-[14px] bg-surface p-6 space-y-4">
+        <h2 className="font-display font-bold text-[17px] text-ink">Withdraw</h2>
+        <p className="text-[13px] text-inksoft">
+          You can withdraw up to <span className="font-mono text-ink font-semibold">{money(summary.available)}</span> (minimum {money(minWithdrawal)}).
+          We send the money to your bKash number manually, which usually completes within 24 hours.
         </p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div>
-            <label htmlFor="wdAmount" className="text-[12px] text-inksoft block mb-1">Amount</label>
+            <label htmlFor="wdAmount" className="text-[12px] font-medium text-inksoft block mb-1">Amount</label>
             <input id="wdAmount" name="wdAmount" inputMode="numeric" autoComplete="off" value={wdAmount}
               onChange={(e) => setWdAmount(digits(e.target.value, 6))} placeholder="e.g. 1500"
-              className="w-full h-10 px-3 rounded-[4px] border border-line text-[13px] text-ink font-mono bg-paper" />
+              className="w-full h-10 px-3 rounded-[8px] border border-line text-[13.5px] text-ink font-mono bg-paper focus:outline-none focus:border-accent" />
           </div>
           <div>
-            <label htmlFor="wdNumber" className="text-[12px] text-inksoft block mb-1">Send to this bKash number</label>
+            <label htmlFor="wdNumber" className="text-[12px] font-medium text-inksoft block mb-1">Send to this bKash number</label>
             <input id="wdNumber" name="wdNumber" inputMode="numeric" autoComplete="off" value={wdNumber}
               onChange={(e) => setWdNumber(digits(e.target.value, 13))} placeholder="01XXXXXXXXX"
-              className="w-full h-10 px-3 rounded-[4px] border border-line text-[13px] text-ink font-mono bg-paper" />
+              className="w-full h-10 px-3 rounded-[8px] border border-line text-[13.5px] text-ink font-mono bg-paper focus:outline-none focus:border-accent" />
           </div>
         </div>
         <button type="button" disabled={!wdValid || wdBusy} onClick={submitWithdrawal}
-          className="btn-press bg-ink text-paper hover:bg-accent text-[13px] font-medium px-5 py-2.5 rounded-[4px] disabled:opacity-40">
+          className="btn-press bg-ink text-paper hover:bg-accent text-[13px] font-semibold px-5 py-2.5 rounded-[8px] disabled:opacity-40 transition-colors">
           {wdBusy ? "Sending\u2026" : "Request withdrawal"}
         </button>
         <Msg msg={wdMsg} />
       </div>
 
-      <div className="border border-line rounded-[6px] bg-surface p-5">
-        <h2 className="font-display font-bold text-[15px] text-ink mb-3">Your deals</h2>
+      <div className="border border-line rounded-[14px] bg-surface p-6 space-y-4">
+        <h2 className="font-display font-bold text-[17px] text-ink">Your deals</h2>
         {deals.length === 0 ? (
           <p className="text-[13px] text-inksoft">No deals yet.</p>
         ) : (
@@ -250,8 +250,8 @@ export default function EarningsPage() {
       </div>
 
       {(payments.length > 0 || withdrawals.length > 0) && (
-        <div className="border border-line rounded-[6px] bg-surface p-5">
-          <h2 className="font-display font-bold text-[15px] text-ink mb-3">Payments and payouts</h2>
+        <div className="border border-line rounded-[14px] bg-surface p-6 space-y-4">
+          <h2 className="font-display font-bold text-[17px] text-ink">Payments and payouts</h2>
           <div className="divide-y divide-line">
             {payments.map((p) => (
               <div key={"p-" + p.id} className="py-2.5 flex items-center justify-between gap-3 flex-wrap">
@@ -287,8 +287,8 @@ export default function EarningsPage() {
         </div>
       )}
 
-      <div className="border border-line rounded-[6px] bg-surface p-5">
-        <h2 className="font-display font-bold text-[15px] text-ink mb-3">History</h2>
+      <div className="border border-line rounded-[14px] bg-surface p-6 space-y-4">
+        <h2 className="font-display font-bold text-[17px] text-ink">History</h2>
         {entries.length === 0 ? (
           <p className="text-[13px] text-inksoft">No earnings or refunds yet.</p>
         ) : (
