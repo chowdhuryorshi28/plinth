@@ -5,7 +5,40 @@ import { createClient } from "../lib/supabase/client";
 import { checkIsAdmin } from "../lib/admin";
 import { Avatar, PrimaryButton, IconPlus, IconMenu, IconX, IconBell, IconChat, initials } from "./ui";
 import { useOnline } from "../lib/presence";
+import { useTheme } from "./ThemeProvider";
 import Link from "next/link";
+
+function ThemeToggle({ className = "" }) {
+  const { theme, toggle } = useTheme();
+  const isDark = theme === "dark";
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      aria-label={isDark ? "Switch to day mode" : "Switch to dark mode"}
+      title={isDark ? "Switch to day mode" : "Switch to dark mode"}
+      className={`relative p-2 rounded-full text-inksoft hover:text-ink transition-all duration-200 ease-out hover:bg-white/[0.06] ${className}`}
+    >
+      <span
+        className="block w-[19px] h-[19px] transition-transform duration-300"
+        style={{ transform: isDark ? "rotate(0deg)" : "rotate(180deg)" }}
+      >
+        {isDark ? (
+          /* Sun icon */
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+          </svg>
+        ) : (
+          /* Moon icon */
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+        )}
+      </span>
+    </button>
+  );
+}
 
 export default function NavBar() {
   const supabase = createClient();
@@ -129,7 +162,7 @@ export default function NavBar() {
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-paper/90 backdrop-blur shadow-[0_4px_20px_-2px_rgba(0,0,0,0.4)]">
+    <header className="sticky top-0 z-40 border-b border-line bg-paper/90 backdrop-blur shadow-[0_2px_16px_-2px_rgba(0,0,0,0.12)]">
       <div className="max-w-7xl mx-auto px-5 md:px-8 h-16 flex items-center justify-between">
         <Link href="/" className="flex items-center" aria-label="Plinth home">
           <img
@@ -259,6 +292,8 @@ export default function NavBar() {
                 </div>
               </Link>
 
+              <ThemeToggle />
+
               <button
                 onClick={logout}
                 className="text-[13px] text-inksoft hover:text-red-400 px-2.5 py-1.5 rounded-[4px] hover:bg-red-500/10 transition-colors duration-200 ease-out"
@@ -281,6 +316,7 @@ export default function NavBar() {
               >
                 Sign up
               </PrimaryButton>
+              <ThemeToggle />
             </>
           )}
         </nav>
@@ -306,6 +342,7 @@ export default function NavBar() {
               </Link>
             </>
           )}
+          <ThemeToggle />
           <button className="text-ink p-1.5" onClick={() => setMobileOpen(!mobileOpen)} aria-label={mobileOpen ? "Close menu" : "Open menu"}>
             {mobileOpen ? <IconX /> : <IconMenu />}
           </button>

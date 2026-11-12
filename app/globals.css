@@ -2,19 +2,36 @@
 @tailwind components;
 @tailwind utilities;
 
-:root{
+/* ── DARK MODE (default) ───────────────────────────────────── */
+:root,
+[data-theme="dark"] {
   --bg:#1E1E1E; --bg-dim:#252525; --surface:#282828;
   --ink:#F3F0E7; --ink-soft:#AFA89A; --line:#383838;
-  --accent:#7C90F2; --accent-soft:#232A4E; --accent-ink:#CBD4FB;
+  --accent:#8190C9; --accent-soft:#1E2340; --accent-ink:#C5CCEE;
   --amber:#D7A354; --amber-soft:#3A2F1C;
+  color-scheme: dark;
+}
+
+/* ── LIGHT / DAY MODE ──────────────────────────────────────── */
+[data-theme="light"] {
+  --bg:#F4F2EE; --bg-dim:#ECEAE5; --surface:#FFFFFF;
+  --ink:#1A1917; --ink-soft:#6B6760; --line:#D9D5CF;
+  --accent:#8190C9; --accent-soft:#E8EAFA; --accent-ink:#3B4B9A;
+  --amber:#C4862E; --amber-soft:#FEF3E2;
+  color-scheme: light;
 }
 body{
   background: var(--bg);
   color: var(--ink);
   font-family: 'Inter', sans-serif;
   -webkit-font-smoothing: antialiased;
+  transition: background-color 0.25s ease, color 0.15s ease;
 }
-input, textarea, select { background: var(--surface); }
+input, textarea, select {
+  background: var(--surface);
+  color: var(--ink);
+  transition: background-color 0.25s ease, border-color 0.15s ease;
+}
 ::selection{ background:var(--accent); color:#fff; }
 ::-webkit-scrollbar{ width:9px; height:9px; }
 ::-webkit-scrollbar-thumb{ background:var(--line); border-radius:99px; }
@@ -56,6 +73,9 @@ input, textarea, select { background: var(--surface); }
 .bg-slides::after{
   content:""; position:absolute; inset:0; z-index:1;
   background:linear-gradient(180deg, var(--bg) 0%, rgba(30,30,30,.72) 45%, var(--bg) 100%);
+}
+[data-theme="light"] .bg-slides::after{
+  background:linear-gradient(180deg, var(--bg) 0%, rgba(244,242,238,.55) 45%, var(--bg) 100%);
 }
 .bg-slide{
   position:absolute; inset:0; opacity:0;
@@ -159,4 +179,67 @@ html, body { max-width: 100%; overflow-x: clip; }
 .hover-bell:hover svg {
   animation: bell-wiggle 450ms ease-in-out;
   transform-origin: top center;
+}
+
+
+/* ══════════════════════════════════════════════════════════════
+   DAY MODE OVERRIDES — target elements that hard-code dark values
+   ══════════════════════════════════════════════════════════════ */
+
+/* Card hover shadow — lighter in day mode */
+[data-theme="light"] .card-lift:hover {
+  box-shadow: 0 8px 24px -12px rgba(0,0,0,0.18);
+}
+
+/* Nav hover bg — use ink tint instead of white tint in light mode */
+[data-theme="light"] header nav a:hover,
+[data-theme="light"] header nav button:hover {
+  background-color: rgba(0,0,0,0.05) !important;
+}
+
+/* Avatar ring colour in light mode */
+[data-theme="light"] .group-hover\:ring-accent\/70 {
+  --tw-ring-color: rgba(129,144,201,0.5);
+}
+
+/* Scrollbar thumb — slightly darker in light mode */
+[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background: var(--line);
+}
+
+/* Notification dropdown — ensure bg matches */
+[data-theme="light"] .bg-surface {
+  background: var(--surface);
+}
+
+/* Amber pill reads fine both modes since we updated --amber-soft */
+[data-theme="light"] .amber-pill {
+  background: var(--amber-soft);
+  color: var(--amber);
+  border-color: var(--amber);
+}
+
+/* Logo wordmark stays themed */
+[data-theme="light"] .logo-wordmark { color: var(--ink); }
+
+/* bg-paper/90 in light mode (navbar backdrop) needs subtle shadow */
+[data-theme="light"] header {
+  box-shadow: 0 1px 12px -2px rgba(0,0,0,0.10);
+}
+
+/* Mobile menu bg */
+[data-theme="light"] .md\:hidden.border-t {
+  background: var(--bg);
+}
+
+/* hero slide overlay opacity adjustment */
+[data-theme="light"] .bg-slide {
+  filter: saturate(.85) brightness(.82);
+}
+
+/* sheet grid lines visible in light mode */
+[data-theme="light"] .sheet,
+[data-theme="light"] .sheet-section {
+  background-image: linear-gradient(var(--line) 1px, transparent 1px),
+                    linear-gradient(90deg, var(--line) 1px, transparent 1px);
 }
