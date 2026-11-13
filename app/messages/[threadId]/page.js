@@ -738,6 +738,14 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, onClick, onAcce
   const [draftPitch, setDraftPitch] = useState("");
   const [saving, setSaving] = useState(false);
 
+  useEffect(() => {
+    if (card?.offer) {
+      if (card.offer.amount) setDraftAmount(card.offer.amount);
+      if (card.offer.delivery_days) setDraftDays(card.offer.delivery_days);
+      if (card.offer.pitch) setDraftPitch(card.offer.pitch);
+    }
+  }, [card?.offer?.amount, card?.offer?.delivery_days, card?.offer?.pitch]);
+
   if (!card) {
     return <div className="w-80 h-28 rounded-[14px] border border-line bg-paperdim animate-pulse" />;
   }
@@ -760,14 +768,6 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, onClick, onAcce
   const fee = card.offer ? Math.round(card.offer.amount * 0.1) : 0;
   const clientPays = card.offer ? card.offer.amount : 0;
   const agentGets = card.offer ? clientPays - fee : 0;
-
-  useEffect(() => {
-    if (card?.offer) {
-      if (card.offer.amount) setDraftAmount(card.offer.amount);
-      if (card.offer.delivery_days) setDraftDays(card.offer.delivery_days);
-      if (card.offer.pitch) setDraftPitch(card.offer.pitch);
-    }
-  }, [card?.offer?.amount, card?.offer?.delivery_days, card?.offer?.pitch]);
 
   async function handleSaveCustomOffer() {
     const amt = parseInt(draftAmount, 10);
