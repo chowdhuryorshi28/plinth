@@ -143,6 +143,16 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
           if (payload.new.sender_id !== user.id) {
             supabase.from("messages").update({ read_at: new Date().toISOString() }).eq("id", payload.new.id).then(() => {});
           }
+          if (payload.new.content?.startsWith("💼")) {
+            // Partner updated the offer, reload offers for cards
+            const pids = [...new Set(messages.concat(payload.new).filter((m) => m.project_id).map((m) => m.project_id))];
+            pids.forEach(async (pid) => {
+              const { data: updatedOffer } = await supabase.from("offers").select("*").eq("project_id", pid).maybeSingle();
+              if (updatedOffer) {
+                setProjectCards((cur) => cur[pid] ? { ...cur, [pid]: { ...cur[pid], offer: updatedOffer } } : cur);
+              }
+            });
+          }
         }
       )
       .on("broadcast", { event: "typing" }, ({ payload }) => {
@@ -257,22 +267,57 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
   }
 
   async function submitCustomOffer(card, { amount, delivery_days, pitch }) {
-    if (!thread) return;
+    if (!thread) return null;
     const agentId = card.owner_id === thread.owner_id ? thread.helper_id : thread.owner_id;
     const isAgent = user.id === agentId;
-    // Upsert the offer record
-    const { data: updatedOffer, error } = await supabase.from("offers").upsert({
-      ...(card.offer?.id ? { id: card.offer.id } : {}),
-      project_id: card.id,
-      agent_id: agentId,
-      amount,
-      delivery_days,
-      pitch: pitch || "",
-      status: "pending",
-    }, { onConflict: "project_id,agent_id" }).select().single();
-    if (error) { window.alert(error.message); return; }
-    // Update local card state
-    setProjectCards((cur) => ({ ...cur, [card.id]: { ...cur[card.id], offer: updatedOffer } }));
+
+    let updatedOffer = null;
+    if (card.offer?.id) {
+      const { data, error } = await supabase
+        .from("offers")
+        .update({
+          amount,
+          delivery_days: delivery_days || card.offer.delivery_days || 7,
+          pitch: pitch !== undefined ? pitch : (card.offer.pitch || ""),
+          status: "pending",
+        })
+        .eq("id", card.offer.id)
+        .select()
+        .single();
+      if (error) {
+        window.alert("Failed to update offer: " + error.message);
+        return null;
+      }
+      updatedOffer = data;
+    } else {
+      const { data, error } = await supabase
+        .from("offers")
+        .insert({
+          project_id: card.id,
+          agent_id: agentId,
+          amount,
+          delivery_days: delivery_days || 7,
+          pitch: pitch || "",
+          status: "pending",
+        })
+        .select()
+        .single();
+      if (error) {
+        window.alert("Failed to create offer: " + error.message);
+        return null;
+      }
+      updatedOffer = data;
+    }
+
+    // Update local card state immediately so UI and pinned bar react
+    setProjectCards((cur) => ({
+      ...cur,
+      [card.id]: {
+        ...(cur[card.id] || card),
+        offer: updatedOffer,
+      },
+    }));
+
     // Send a system-style chat message notifying both parties
     const role = isAgent ? "Agent" : "Client";
     await supabase.from("messages").insert({
@@ -280,6 +325,8 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
       sender_id: user.id,
       content: `💼 ${role} updated the offer: ${money(amount)} · ${delivery_days} day delivery${pitch ? ` · "${pitch}"` : ""}`,
     });
+
+    return updatedOffer;
   }
 
 
@@ -714,6 +761,14 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, onClick, onAcce
   const clientPays = card.offer ? card.offer.amount : 0;
   const agentGets = card.offer ? clientPays - fee : 0;
 
+  useEffect(() => {
+    if (card?.offer) {
+      if (card.offer.amount) setDraftAmount(card.offer.amount);
+      if (card.offer.delivery_days) setDraftDays(card.offer.delivery_days);
+      if (card.offer.pitch) setDraftPitch(card.offer.pitch);
+    }
+  }, [card?.offer?.amount, card?.offer?.delivery_days, card?.offer?.pitch]);
+
   async function handleSaveCustomOffer() {
     const amt = parseInt(draftAmount, 10);
     const days = parseInt(draftDays, 10);
@@ -724,14 +779,16 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, onClick, onAcce
     setMode("idle");
   }
 
-  async function handleAcceptCounter() {
+  async function handleConfirmCounter() {
     const amt = parseInt(draftAmount, 10);
     const days = parseInt(draftDays, 10);
     if (!amt || amt <= 0) return;
     setSaving(true);
-    await onCustomOffer(card, { amount: amt, delivery_days: days || card.offer?.delivery_days || 7, pitch: "" });
-    const updated = { ...card, offer: { ...card.offer, amount: amt } };
-    await onAccept(updated, amt);
+    await onCustomOffer(card, {
+      amount: amt,
+      delivery_days: days || card.offer?.delivery_days || 7,
+      pitch: card.offer?.pitch || "",
+    });
     setSaving(false);
     setMode("idle");
   }
@@ -841,9 +898,9 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, onClick, onAcce
               <span className="font-mono text-emerald-500">{money(agentGets)}</span>
             </div>
           </div>
-          {card.offer.pitch && (
-            <p className="text-[11px] text-inksoft italic border-t border-line/60 pt-1.5 leading-relaxed">"{card.offer.pitch}"</p>
-          )}
+          {card.offer.pitch?.trim() ? (
+            <p className="text-[11px] text-inksoft italic border-t border-line/60 pt-1.5 leading-relaxed">"{card.offer.pitch.trim()}"</p>
+          ) : null}
         </div>
       )}
 
@@ -905,9 +962,9 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, onClick, onAcce
             <button onClick={() => setMode("idle")} className="flex-1 h-8 rounded-[6px] border border-line text-[12px] text-inksoft hover:text-ink hover:border-ink transition-colors">
               Cancel
             </button>
-            <button onClick={handleAcceptCounter} disabled={saving}
+            <button onClick={handleConfirmCounter} disabled={saving}
               className="flex-1 h-8 rounded-[6px] bg-ink text-paper text-[12px] font-semibold hover:bg-accent disabled:opacity-50 transition-colors">
-              {saving ? "Processing…" : "Accept at this amount"}
+              {saving ? "Confirming…" : "Confirm"}
             </button>
           </div>
         </div>
