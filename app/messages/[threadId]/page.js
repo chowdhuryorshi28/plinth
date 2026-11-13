@@ -234,7 +234,7 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
     }
   }
 
-  async function acceptOfferForCard(card) {
+  async function acceptOfferForCard(card, overrideAmount) {
     if (!card.offer || (deal && !["completed", "cancelled"].includes(deal.status))) return;
     // 1 free deal/order allowance before requiring ID verification
     if (dealsCount !== null && dealsCount >= 1 && currentUserProfile && currentUserProfile.verification_status !== "verified") {
@@ -243,9 +243,10 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
       return;
     }
     const agentId = card.owner_id === thread.owner_id ? thread.helper_id : thread.owner_id;
+    const finalAmount = overrideAmount ?? card.offer.amount;
     const { data, error } = await supabase.from("deals").insert({
       thread_id: thread.id, project_id: card.id,
-      owner_id: card.owner_id, helper_id: agentId, amount: card.offer.amount,
+      owner_id: card.owner_id, helper_id: agentId, amount: finalAmount,
     }).select().single();
     if (error) {
       window.alert(error.message);
@@ -254,7 +255,34 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
     setDeal(data);
     setDealProjectTitle(card.title);
   }
-  
+
+  async function submitCustomOffer(card, { amount, delivery_days, pitch }) {
+    if (!thread) return;
+    const agentId = card.owner_id === thread.owner_id ? thread.helper_id : thread.owner_id;
+    const isAgent = user.id === agentId;
+    // Upsert the offer record
+    const { data: updatedOffer, error } = await supabase.from("offers").upsert({
+      ...(card.offer?.id ? { id: card.offer.id } : {}),
+      project_id: card.id,
+      agent_id: agentId,
+      amount,
+      delivery_days,
+      pitch: pitch || "",
+      status: "pending",
+    }, { onConflict: "project_id,agent_id" }).select().single();
+    if (error) { window.alert(error.message); return; }
+    // Update local card state
+    setProjectCards((cur) => ({ ...cur, [card.id]: { ...cur[card.id], offer: updatedOffer } }));
+    // Send a system-style chat message notifying both parties
+    const role = isAgent ? "Agent" : "Client";
+    await supabase.from("messages").insert({
+      thread_id: thread.id,
+      sender_id: user.id,
+      content: `💼 ${role} updated the offer: ${money(amount)} · ${delivery_days} day delivery${pitch ? ` · "${pitch}"` : ""}`,
+    });
+  }
+
+
 
   async function markComplete() {
     if (!deal) return;
@@ -407,9 +435,11 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
                     <ProjectCardMessage
                       card={projectCards[m.project_id]}
                       currentUserId={user.id}
+                      thread={thread}
                       deal={deal}
                       onClick={() => router.push(`/projects/${m.project_id}`)}
                       onAccept={acceptOfferForCard}
+                      onCustomOffer={submitCustomOffer}
                     />
                   </div>
                 ) : (
@@ -561,69 +591,255 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
   );
 }
 
-function ProjectCardMessage({ card, currentUserId, deal, onClick, onAccept }) {
+function ProjectCardMessage({ card, currentUserId, thread, deal, onClick, onAccept, onCustomOffer }) {
+  const [mode, setMode] = useState("idle"); // "idle" | "edit" | "counter"
+  const [draftAmount, setDraftAmount] = useState("");
+  const [draftDays, setDraftDays] = useState("");
+  const [draftPitch, setDraftPitch] = useState("");
+  const [saving, setSaving] = useState(false);
+
   if (!card) {
-    return <div className="w-72 h-24 rounded-[8px] border border-line bg-paperdim animate-pulse"></div>;
+    return <div className="w-80 h-28 rounded-[14px] border border-line bg-paperdim animate-pulse" />;
   }
-if (card.missing) {
+  if (card.missing) {
     return (
-      <div className="w-72 rounded-[8px] border border-line bg-paperdim px-3 py-3 text-[12.5px] text-inksoft">
+      <div className="w-80 rounded-[14px] border border-line bg-paperdim px-4 py-3 text-[12.5px] text-inksoft">
         This project is no longer available.
       </div>
     );
   }
-  const isOwnerHere = currentUserId === card.owner_id;
+
+  const agentId = thread
+    ? (card.owner_id === thread.owner_id ? thread.helper_id : thread.owner_id)
+    : null;
+  const isAgent = currentUserId === agentId;
+  const isOwner = currentUserId === card.owner_id;
   const dealIsForThisCard = deal && deal.project_id === card.id && ["accepted", "completed"].includes(deal.status);
-  const canAccept = isOwnerHere && card.offer && ["pending", "shortlisted"].includes(card.offer.status) && (!deal || ["completed", "cancelled"].includes(deal.status));
+  const canAccept = isOwner && card.offer && ["pending", "shortlisted"].includes(card.offer.status) && (!deal || ["completed", "cancelled"].includes(deal.status));
+  const hasOffer = !!card.offer;
+  const fee = card.offer ? Math.round(card.offer.amount * 0.1) : 0;
+  const clientPays = card.offer ? card.offer.amount : 0;
+  const agentGets = card.offer ? clientPays - fee : 0;
+
+  async function handleSaveCustomOffer() {
+    const amt = parseInt(draftAmount, 10);
+    const days = parseInt(draftDays, 10);
+    if (!amt || amt <= 0 || !days || days <= 0) return;
+    setSaving(true);
+    await onCustomOffer(card, { amount: amt, delivery_days: days, pitch: draftPitch.trim() });
+    setSaving(false);
+    setMode("idle");
+  }
+
+  async function handleAcceptCounter() {
+    const amt = parseInt(draftAmount, 10);
+    if (!amt || amt <= 0) return;
+    setSaving(true);
+    await onCustomOffer(card, { amount: amt, delivery_days: card.offer?.delivery_days || 7, pitch: draftPitch.trim() });
+    // After updating offer, accept it
+    const updated = { ...card, offer: { ...card.offer, amount: amt } };
+    await onAccept(updated, amt);
+    setSaving(false);
+    setMode("idle");
+  }
+
+  function openEdit() {
+    setDraftAmount(card.offer?.amount || "");
+    setDraftDays(card.offer?.delivery_days || "");
+    setDraftPitch(card.offer?.pitch || "");
+    setMode("edit");
+  }
+  function openCounter() {
+    setDraftAmount(card.offer?.amount || "");
+    setDraftPitch("");
+    setMode("counter");
+  }
+
   return (
-    <div className="w-72 rounded-[8px] border border-line bg-surface overflow-hidden">
-      <button onClick={onClick} className="tick card-lift text-left w-full block">
-        <div className="px-3 pt-2.5 pb-1.5 text-[10.5px] font-mono text-inksoft uppercase tracking-wide">
-          Re: this project
+    <div className="w-80 sm:w-[340px] rounded-[16px] border border-line bg-surface shadow-md overflow-hidden">
+
+      {/* Header strip */}
+      <div className="flex items-center justify-between gap-2 px-4 pt-3.5 pb-2.5 border-b border-line">
+        <div className="flex items-center gap-2">
+          <span className="relative flex h-2 w-2">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent opacity-60" />
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-accent" />
+          </span>
+          <span className="text-[10.5px] font-mono font-semibold uppercase tracking-widest text-inksoft">Project Offer</span>
         </div>
-        {card.imageUrl && (
-          <img src={card.imageUrl} alt={card.title} className="w-full h-28 object-cover" />
+        {card.offer?.status && (
+          <span className={`text-[9.5px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full border ${
+            card.offer.status === "shortlisted" ? "border-amber-400/50 text-amber-500 bg-amber-400/10" :
+            card.offer.status === "accepted" ? "border-emerald-400/50 text-emerald-500 bg-emerald-400/10" :
+            "border-line text-inksoft bg-paperdim"
+          }`}>{card.offer.status}</span>
         )}
-        <div className="p-3 space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[10.5px] text-inksoft bg-paperdim px-2 py-0.5 rounded-[3px] border border-line">{card.category}</span>
-           <span className="text-[12.5px] font-mono text-accent font-semibold whitespace-nowrap">{budgetLabel(card)}</span>
+      </div>
+
+      {/* Clickable project info */}
+      <button onClick={onClick} className="text-left w-full block px-4 pt-3 pb-2 hover:bg-paperdim/50 transition-colors">
+        {card.imageUrl && (
+          <div className="relative w-full h-24 rounded-[8px] overflow-hidden mb-3">
+            <img src={card.imageUrl} alt={card.title} className="w-full h-full object-cover" />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" />
           </div>
-          <h4 className="font-display font-semibold text-[13.5px] text-ink leading-snug">{card.title}</h4>
-        <div className="flex items-center justify-between gap-2 text-[11px] text-inksoft">
-  <span>Due {card.deadline}</span>
-  {card.location && (
-    <span className="inline-flex items-center gap-1 min-w-0">
-      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-        strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
-        <path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0z" />
-        <circle cx="12" cy="10" r="3" />
-      </svg>
-      <span className="truncate">{card.location}</span>
-    </span>
-  )}
-</div>
-{negotiableLabel(card) && (
-  <span className="inline-block text-[10.5px] font-medium px-2 py-0.5 rounded-full border border-line text-inksoft">
-    {negotiableLabel(card)}
-  </span>
-)}
+        )}
+        <div className="flex items-center justify-between gap-2 mb-1.5">
+          <span className="text-[10px] font-medium px-2 py-0.5 rounded-[4px] bg-paperdim border border-line text-inksoft">{card.category}</span>
+          <span className="text-[12px] font-mono font-semibold text-accent whitespace-nowrap">{budgetLabel(card)}</span>
         </div>
+        <h4 className="font-display font-bold text-[14px] text-ink leading-snug">{card.title}</h4>
+        <div className="flex items-center justify-between gap-2 mt-1.5 text-[11px] text-inksoft">
+          <span className="flex items-center gap-1">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" />
+            </svg>
+            {card.deadline}
+          </span>
+          {card.location && (
+            <span className="flex items-center gap-1 truncate">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0z" /><circle cx="12" cy="10" r="3" />
+              </svg>
+              <span className="truncate">{card.location}</span>
+            </span>
+          )}
+        </div>
+        {negotiableLabel(card) && (
+          <span className="inline-block mt-1.5 text-[10px] font-medium px-2 py-0.5 rounded-full border border-line text-inksoft">{negotiableLabel(card)}</span>
+        )}
       </button>
 
-      {dealIsForThisCard && (
-        <div className="px-3 py-2 border-t border-line text-[11.5px] text-accent font-medium">
-          {deal.status === "completed" ? "✓ Deal completed" : "✓ Deal accepted"}
+      {/* Offer summary box */}
+      {hasOffer && mode === "idle" && (
+        <div className="mx-4 mb-3 rounded-[10px] border border-line bg-paperdim/60 p-3 space-y-1.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-[10.5px] uppercase tracking-wide text-inksoft font-medium">Agreed Offer</span>
+            {card.offer.delivery_days && (
+              <span className="text-[10px] font-mono text-accent">{card.offer.delivery_days}d delivery</span>
+            )}
+          </div>
+          <div className="text-[18px] font-display font-bold text-ink">{money(clientPays)}</div>
+          <div className="space-y-0.5 pt-1 border-t border-line/60">
+            <div className="flex justify-between text-[10.5px] text-inksoft">
+              <span>Platform fee (10%)</span>
+              <span className="text-red-400 font-mono">−{money(fee)}</span>
+            </div>
+            <div className="flex justify-between text-[10.5px] font-semibold text-ink">
+              <span>Agent receives</span>
+              <span className="font-mono text-emerald-500">{money(agentGets)}</span>
+            </div>
+          </div>
+          {card.offer.pitch && (
+            <p className="text-[11px] text-inksoft italic border-t border-line/60 pt-1.5 leading-relaxed">"{card.offer.pitch}"</p>
+          )}
         </div>
       )}
 
-      {canAccept && (
-        <button
-          onClick={() => onAccept(card)}
-          className="btn-press w-full bg-ink text-paper hover:bg-accent font-medium text-[12.5px] px-3 py-2.5 border-t border-line"
-        >
-          Accept Offer — {money(card.offer.amount)} (10% fee)
-        </button>
+      {/* Edit offer form (agent) */}
+      {mode === "edit" && (
+        <div className="mx-4 mb-3 rounded-[10px] border border-accent/30 bg-accent/5 p-3 space-y-2.5">
+          <div className="text-[11px] font-semibold text-accent uppercase tracking-wide">Update Offer Terms</div>
+          <div className="flex gap-2">
+            <div className="flex-1 min-w-0">
+              <label className="text-[10px] text-inksoft mb-1 block">Amount (৳)</label>
+              <input type="number" value={draftAmount} onChange={e => setDraftAmount(e.target.value)}
+                className="w-full h-8 px-2.5 rounded-[6px] border border-line text-[12px] text-ink bg-surface"
+                placeholder="e.g. 20000" />
+            </div>
+            <div className="w-20 shrink-0">
+              <label className="text-[10px] text-inksoft mb-1 block">Days</label>
+              <input type="number" value={draftDays} onChange={e => setDraftDays(e.target.value)}
+                className="w-full h-8 px-2.5 rounded-[6px] border border-line text-[12px] text-ink bg-surface"
+                placeholder="7" />
+            </div>
+          </div>
+          <div>
+            <label className="text-[10px] text-inksoft mb-1 block">Scope / Notes</label>
+            <textarea rows={2} value={draftPitch} onChange={e => setDraftPitch(e.target.value)}
+              className="w-full px-2.5 py-1.5 rounded-[6px] border border-line text-[12px] text-ink bg-surface resize-none leading-relaxed"
+              placeholder="e.g. Includes 3 renders + 2 revisions…" />
+          </div>
+          <div className="flex gap-2">
+            <button onClick={() => setMode("idle")} className="flex-1 h-8 rounded-[6px] border border-line text-[12px] text-inksoft hover:text-ink hover:border-ink transition-colors">
+              Cancel
+            </button>
+            <button onClick={handleSaveCustomOffer} disabled={saving}
+              className="flex-1 h-8 rounded-[6px] bg-accent text-white text-[12px] font-semibold hover:opacity-90 disabled:opacity-50 transition-opacity">
+              {saving ? "Saving…" : "Send Updated Offer"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Counter-offer form (client) */}
+      {mode === "counter" && (
+        <div className="mx-4 mb-3 rounded-[10px] border border-amber-400/30 bg-amber-400/5 p-3 space-y-2.5">
+          <div className="text-[11px] font-semibold text-amber-500 uppercase tracking-wide">Propose Custom Amount</div>
+          <div>
+            <label className="text-[10px] text-inksoft mb-1 block">Your offer (৳)</label>
+            <input type="number" value={draftAmount} onChange={e => setDraftAmount(e.target.value)}
+              className="w-full h-8 px-2.5 rounded-[6px] border border-line text-[12px] text-ink bg-surface"
+              placeholder="e.g. 18000" />
+          </div>
+          <div>
+            <label className="text-[10px] text-inksoft mb-1 block">Note (optional)</label>
+            <input type="text" value={draftPitch} onChange={e => setDraftPitch(e.target.value)}
+              className="w-full h-8 px-2.5 rounded-[6px] border border-line text-[12px] text-ink bg-surface"
+              placeholder="e.g. Agreed via chat" />
+          </div>
+          <div className="flex gap-2">
+            <button onClick={() => setMode("idle")} className="flex-1 h-8 rounded-[6px] border border-line text-[12px] text-inksoft hover:text-ink hover:border-ink transition-colors">
+              Cancel
+            </button>
+            <button onClick={handleAcceptCounter} disabled={saving}
+              className="flex-1 h-8 rounded-[6px] bg-ink text-paper text-[12px] font-semibold hover:bg-accent disabled:opacity-50 transition-colors">
+              {saving ? "Processing…" : "Accept at this amount"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Deal status banner */}
+      {dealIsForThisCard && (
+        <div className="mx-4 mb-3 px-3 py-2 rounded-[8px] bg-emerald-500/10 border border-emerald-500/30 text-[11.5px] text-emerald-600 font-semibold flex items-center gap-1.5">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
+          {deal.status === "completed" ? "Deal completed" : "Deal accepted — work in progress"}
+        </div>
+      )}
+
+      {/* Action buttons */}
+      {!dealIsForThisCard && mode === "idle" && (
+        <div className="px-4 pb-4 space-y-2">
+          {canAccept && (
+            <button
+              onClick={() => onAccept(card)}
+              className="btn-press w-full rounded-[10px] bg-ink text-paper font-semibold text-[13px] py-2.5 hover:bg-accent transition-colors border border-transparent"
+            >
+              Accept Offer — {money(clientPays)} (10% fee)
+            </button>
+          )}
+          {canAccept && (
+            <button onClick={openCounter}
+              className="btn-press w-full rounded-[10px] border border-line text-inksoft font-medium text-[12px] py-2 hover:border-accent hover:text-accent transition-colors">
+              ✏️ Propose Custom Amount
+            </button>
+          )}
+          {isAgent && hasOffer && (
+            <button onClick={openEdit}
+              className="btn-press w-full rounded-[10px] border border-line text-inksoft font-medium text-[12px] py-2 hover:border-accent hover:text-accent transition-colors">
+              ✏️ Modify / Update Offer
+            </button>
+          )}
+          {isAgent && !hasOffer && (
+            <button onClick={openEdit}
+              className="btn-press w-full rounded-[10px] bg-accent text-white font-semibold text-[12.5px] py-2.5 hover:opacity-90 transition-opacity">
+              + Send Custom Offer
+            </button>
+          )}
+        </div>
       )}
     </div>
   );
