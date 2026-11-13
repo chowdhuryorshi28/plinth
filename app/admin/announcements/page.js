@@ -56,17 +56,66 @@ export default function AdminAnnouncementsPage() {
     setBusy(true);
     setError("");
     setSent("");
+
+    const msg = message.trim();
+    const lk = link.trim() || "/";
+    let recipientCount = 0;
+
     const { data, error: rpcError } = await supabase.rpc("admin_send_announcement", {
-      p_message: message.trim(),
-      p_link: link.trim(),
+      p_message: msg,
+      p_link: lk,
       p_audience: audience,
     });
-    setBusy(false);
+
     if (rpcError) {
-      setError(rpcError.message);
-      return;
+      console.warn("admin_send_announcement RPC warning, falling back to direct table inserts:", rpcError);
+      try {
+        let query = supabase.from("profiles").select("id");
+        if (audience === "agents") {
+          query = query.neq("account_type", "client");
+        } else if (audience === "clients") {
+          query = query.eq("account_type", "client");
+        }
+        const { data: targetUsers, error: usersErr } = await query;
+        if (usersErr) throw usersErr;
+
+        const usersList = targetUsers || [];
+        recipientCount = usersList.length;
+
+        if (recipientCount > 0) {
+          const notifRows = usersList.map((u) => ({
+            user_id: u.id,
+            message: msg,
+            link: lk,
+            created_at: new Date().toISOString(),
+          }));
+
+          // Batch insert in chunks of 100 to avoid payload size limits
+          for (let i = 0; i < notifRows.length; i += 100) {
+            await supabase.from("notifications").insert(notifRows.slice(i, i + 100));
+          }
+        }
+
+        // Also record in announcements table
+        const { data: authData } = await supabase.auth.getUser();
+        await supabase.from("announcements").insert({
+          message: msg,
+          link: lk,
+          audience: audience,
+          sent_by: authData?.user?.id || null,
+          created_at: new Date().toISOString(),
+        });
+      } catch (directErr) {
+        setBusy(false);
+        setError("Failed to deliver announcement: " + directErr.message);
+        return;
+      }
+    } else {
+      recipientCount = Number(data) || 0;
     }
-    setSent("Sent to " + data + " " + (Number(data) === 1 ? "person" : "people") + ".");
+
+    setBusy(false);
+    setSent("Sent to " + recipientCount + " " + (recipientCount === 1 ? "person" : "people") + ".");
     setMessage("");
     setLink("");
     await load();

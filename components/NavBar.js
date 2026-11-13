@@ -52,7 +52,24 @@ export default function NavBar() {
   const [notifications, setNotifications] = useState([]);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifUnread, setNotifUnread] = useState(0);
+  const notifRef = useRef(null);
   const isOnline = useOnline(user?.id);
+
+  // Close notifications dropdown when clicking outside
+  useEffect(() => {
+    if (!notifOpen) return;
+    function handleClickOutside(e) {
+      if (notifRef.current && !notifRef.current.contains(e.target)) {
+        setNotifOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("touchstart", handleClickOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("touchstart", handleClickOutside);
+    };
+  }, [notifOpen]);
 
   const [logoKey, setLogoKey] = useState(0);
   const hadUserRef = useRef(false);
@@ -114,8 +131,30 @@ export default function NavBar() {
         });
     };
     loadNotifs();
+
+    // Real-time notification updates
+    const channel = supabase
+      .channel(`notifs-${user.id}`)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${user.id}` },
+        (payload) => {
+          setNotifications((cur) => [payload.new, ...cur]);
+          setNotifUnread((c) => c + 1);
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "notifications", filter: `user_id=eq.${user.id}` },
+        () => loadNotifs()
+      )
+      .subscribe();
+
     const interval = setInterval(loadNotifs, 10000);
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      supabase.removeChannel(channel);
+    };
   }, [user]);
 
   useEffect(() => {
@@ -236,7 +275,7 @@ export default function NavBar() {
                 )}
               </Link>
 
-              <div className="relative">
+              <div ref={notifRef} className="relative">
                 <button
                   onClick={() => setNotifOpen((o) => !o)}
                   className="group hover-bell relative p-2 text-inksoft hover:text-ink rounded-full hover:bg-ink/[0.06] transition-all duration-200 ease-out"

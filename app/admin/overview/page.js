@@ -29,6 +29,90 @@ function Stat({ label, value }) {
   );
 }
 
+async function fetchDirectOverviewData(supabase) {
+  try {
+    const [
+      { data: deals },
+      { data: projects },
+      { data: profiles },
+      { data: disputes },
+      { data: withdrawals },
+      { data: payments },
+    ] = await Promise.all([
+      supabase.from("deals").select("id, status, amount, created_at, completed_at"),
+      supabase.from("projects").select("id, status, created_at"),
+      supabase.from("profiles").select("id, created_at"),
+      supabase.from("disputes").select("id, status"),
+      supabase.from("withdrawals").select("id, status, amount"),
+      supabase.from("payments").select("id, status, amount"),
+    ]);
+
+    const allDeals = deals || [];
+    const allProjects = projects || [];
+    const allProfiles = profiles || [];
+    const allDisputes = disputes || [];
+    const allWithdrawals = withdrawals || [];
+    const allPayments = payments || [];
+
+    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+    const users7d = allProfiles.filter((p) => p.created_at >= sevenDaysAgo).length;
+
+    const completedDeals = allDeals.filter((d) => d.status === "completed");
+    const inProgressDeals = allDeals.filter((d) => ["accepted", "in_progress"].includes(d.status));
+    const awaitingPaymentDeals = allDeals.filter((d) => d.status === "awaiting_payment");
+    const disputedDeals = allDeals.filter((d) => d.status === "disputed");
+    const cancelledDeals = allDeals.filter((d) => d.status === "cancelled");
+
+    const valueCompleted = completedDeals.reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
+    const valueInProgress = inProgressDeals.reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
+    const valueTotal = valueCompleted + valueInProgress;
+
+    const feesEarned = Math.round(valueCompleted * 0.1);
+    const feesPending = Math.round(valueInProgress * 0.1);
+    const feesTotal = feesEarned + feesPending;
+
+    const paidOut = allWithdrawals
+      .filter((w) => w.status === "completed" || w.status === "paid")
+      .reduce((sum, w) => sum + (Number(w.amount) || 0), 0);
+
+    const pendingWithdrawalsList = allWithdrawals.filter((w) => w.status === "pending" || !w.status);
+    const pendingWithdrawalsCount = pendingWithdrawalsList.length;
+    const pendingWithdrawalsAmount = pendingWithdrawalsList.reduce((sum, w) => sum + (Number(w.amount) || 0), 0);
+
+    const openDisputes = allDisputes.filter((d) => ["open", "pending"].includes(d.status)).length;
+    const pendingPayments = allPayments.filter((p) => p.status === "pending").length + awaitingPaymentDeals.length;
+
+    const openProjects = allProjects.filter((p) => ["open", "pending", "active"].includes(p.status)).length;
+
+    const owedToUsers = Math.max(0, Math.round(valueCompleted * 0.9) - paidOut) + pendingWithdrawalsAmount;
+
+    return {
+      open_disputes: openDisputes,
+      pending_payments: pendingPayments,
+      pending_withdrawals: pendingWithdrawalsCount,
+      value_total: valueTotal,
+      value_completed: valueCompleted,
+      value_in_progress: valueInProgress,
+      fees_total: feesTotal,
+      fees_earned: feesEarned,
+      fees_pending: feesPending,
+      paid_out: paidOut,
+      owed_to_users: owedToUsers,
+      users_total: allProfiles.length,
+      users_7d: users7d,
+      open_projects: openProjects,
+      awaiting_payment: awaitingPaymentDeals.length,
+      active_deals: inProgressDeals.length,
+      disputed_deals: disputedDeals.length,
+      completed_deals: completedDeals.length,
+      cancelled_deals: cancelledDeals.length,
+    };
+  } catch (err) {
+    console.error("fetchDirectOverviewData error:", err);
+    return null;
+  }
+}
+
 export default function AdminOverviewPage() {
   const supabase = createClient();
   const router = useRouter();
@@ -40,26 +124,42 @@ export default function AdminOverviewPage() {
 
   async function load() {
     setLoading(true);
-    const { data, error: rpcError } = await supabase.rpc("admin_overview");
-    if (rpcError) {
-      console.warn("admin_overview RPC warning:", rpcError);
-      setError("");
-      setD({
-        open_disputes: 0,
-        pending_payments: 0,
-        pending_withdrawals: 0,
-        value_total: 0,
-        value_completed: 0,
-        value_in_progress: 0,
-        fees_total: 0,
-        fees_earned: 0,
-        fees_pending: 0,
-        paid_out: 0,
-      });
-    } else {
-      setError("");
-      setD(data);
+    let overviewData = null;
+    try {
+      const { data, error: rpcError } = await supabase.rpc("admin_overview");
+      if (!rpcError && data && typeof data === "object" && Object.keys(data).length > 0) {
+        overviewData = data;
+      }
+    } catch (e) {
+      console.warn("admin_overview RPC exception:", e);
     }
+
+    if (!overviewData) {
+      overviewData = await fetchDirectOverviewData(supabase);
+    }
+
+    setError("");
+    setD(overviewData || {
+      open_disputes: 0,
+      pending_payments: 0,
+      pending_withdrawals: 0,
+      value_total: 0,
+      value_completed: 0,
+      value_in_progress: 0,
+      fees_total: 0,
+      fees_earned: 0,
+      fees_pending: 0,
+      paid_out: 0,
+      owed_to_users: 0,
+      users_total: 0,
+      users_7d: 0,
+      open_projects: 0,
+      awaiting_payment: 0,
+      active_deals: 0,
+      disputed_deals: 0,
+      completed_deals: 0,
+      cancelled_deals: 0,
+    });
 
     // Load pending verifications
     const { count } = await supabase

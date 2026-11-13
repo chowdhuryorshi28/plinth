@@ -1002,6 +1002,15 @@ function OfferForm({ project, user, supabase, onOfferSubmitted }) {
       setExistingOffer(data);
       setShowForm(false);
       if (onOfferSubmitted) onOfferSubmitted();
+
+      // Notify project owner
+      if (project.owner_id && project.owner_id !== user.id) {
+        supabase.from("notifications").insert({
+          user_id: project.owner_id,
+          message: `💼 New proposal received on "${project.title}" (${money(amt)})`,
+          link: `/projects/${project.id}`,
+        }).then(() => {});
+      }
     }
     setSubmitting(false);
   }

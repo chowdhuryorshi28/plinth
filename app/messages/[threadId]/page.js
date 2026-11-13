@@ -231,6 +231,16 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
     setReplyingTo(null);
     forceScrollRef.current = true;
     await supabase.from("messages").insert({ thread_id: thread.id, sender_id: user.id, content, reply_to_id: replyId });
+
+    // Notify other participant in the chat
+    const otherParticipantId = user.id === thread.owner_id ? thread.helper_id : thread.owner_id;
+    if (otherParticipantId) {
+      supabase.from("notifications").insert({
+        user_id: otherParticipantId,
+        message: `💬 New message: "${content.slice(0, 60)}${content.length > 60 ? "…" : ""}"`,
+        link: `/messages/${thread.id}`,
+      }).then(() => {});
+    }
   }
   async function sendFile(file) {
     if (!file || !thread) return;
@@ -264,6 +274,13 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
     }
     setDeal(data);
     setDealProjectTitle(card.title);
+
+    // Notify agent that their offer was accepted
+    supabase.from("notifications").insert({
+      user_id: agentId,
+      message: `🎉 Your offer for "${card.title}" was accepted! (${money(finalAmount)})`,
+      link: `/messages/${thread.id}`,
+    }).then(() => {});
   }
 
   async function submitCustomOffer(card, { amount, delivery_days, pitch }) {
@@ -326,6 +343,16 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
       content: `💼 ${role} updated the offer: ${money(amount)} · ${delivery_days} day delivery${pitch ? ` · "${pitch}"` : ""}`,
     });
 
+    // Notify the other user
+    const recipientId = user.id === thread.owner_id ? thread.helper_id : thread.owner_id;
+    if (recipientId) {
+      supabase.from("notifications").insert({
+        user_id: recipientId,
+        message: `💼 ${role} updated the offer for "${card.title}" to ${money(amount)}`,
+        link: `/messages/${thread.id}`,
+      }).then(() => {});
+    }
+
     return updatedOffer;
   }
 
@@ -336,6 +363,16 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
     await supabase.from("deals").update({ status: "completed", completed_at: new Date().toISOString() }).eq("id", deal.id);
     await supabase.from("projects").update({ status: "completed" }).eq("id", deal.project_id);
     setDeal({ ...deal, status: "completed" });
+
+    // Notify partner
+    const partnerId = user.id === thread.owner_id ? thread.helper_id : thread.owner_id;
+    if (partnerId) {
+      supabase.from("notifications").insert({
+        user_id: partnerId,
+        message: `✅ Deal marked as completed for "${dealProjectTitle || "project"}"!`,
+        link: `/messages/${thread.id}`,
+      }).then(() => {});
+    }
   }
 
   async function submitRating() {
@@ -352,6 +389,13 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
         rating_count: (agentProfile?.rating_count || 0) + 1,
       }).eq("id", deal.helper_id);
       setRatingSubmitted(true);
+
+      // Notify ratee
+      supabase.from("notifications").insert({
+        user_id: deal.helper_id,
+        message: `⭐ You received a ${ratingStars}-star rating for "${dealProjectTitle || "project"}"!`,
+        link: `/agents/${deal.helper_id}`,
+      }).then(() => {});
     }
     setSubmittingRating(false);
   }
