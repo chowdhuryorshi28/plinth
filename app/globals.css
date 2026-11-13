@@ -139,8 +139,8 @@ html, body { max-width: 100%; overflow-x: clip; }
 .logo-wordmark-clip {
   display: inline-block;
   overflow: hidden;
-  margin-left: -8px;
-  padding: 6px 4px 6px 8px;
+  margin-left: 0;
+  padding: 4px 2px 4px 2px;
 }
 
 .logo-wordmark {
@@ -165,8 +165,8 @@ html, body { max-width: 100%; overflow-x: clip; }
   .logo-wordmark { animation: none; }
 }
 .logo-wordmark-clip {
-  margin-left: -6px !important;
-  padding-left: 8px !important;
+  margin-left: 0 !important;
+  padding-left: 2px !important;
 }
 @keyframes bell-wiggle {
   0%, 100% { transform: rotate(0deg); }
@@ -191,10 +191,12 @@ html, body { max-width: 100%; overflow-x: clip; }
   box-shadow: 0 8px 24px -12px rgba(0,0,0,0.18);
 }
 
-/* Nav hover bg — use ink tint instead of white tint in light mode */
-[data-theme="light"] header nav a:hover,
-[data-theme="light"] header nav button:hover {
-  background-color: rgba(0,0,0,0.05) !important;
+/* Ensure solid black buttons never wash out or turn white on hover in day mode */
+[data-theme="light"] .bg-ink:hover,
+[data-theme="light"] button.bg-ink:hover,
+[data-theme="light"] a.bg-ink:hover {
+  background-color: var(--accent);
+  color: #FFFFFF;
 }
 
 /* Avatar ring colour in light mode */

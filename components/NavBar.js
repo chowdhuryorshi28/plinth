@@ -17,7 +17,7 @@ function ThemeToggle({ className = "" }) {
       onClick={toggle}
       aria-label={isDark ? "Switch to day mode" : "Switch to dark mode"}
       title={isDark ? "Switch to day mode" : "Switch to dark mode"}
-      className={`relative p-2 rounded-full text-inksoft hover:text-ink transition-all duration-200 ease-out hover:bg-white/[0.06] ${className}`}
+      className={`relative p-2 rounded-full text-inksoft hover:text-ink transition-all duration-200 ease-out hover:bg-ink/[0.06] ${className}`}
     >
       <span
         className="block w-[19px] h-[19px] transition-transform duration-300"
@@ -164,14 +164,14 @@ export default function NavBar() {
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-paper/90 backdrop-blur shadow-[0_2px_16px_-2px_rgba(0,0,0,0.12)]">
       <div className="max-w-7xl mx-auto px-5 md:px-8 h-16 flex items-center justify-between">
-        <Link href="/" className="flex items-center" aria-label="Plinth home">
+        <Link href="/" className="flex items-center gap-2" aria-label="Plinth home">
           <img
             src="/plinth-icon.png"
             alt=""
             draggable={false}
-            className="relative z-10 h-9 w-auto shrink-0"
+            className="relative z-10 h-5 w-auto shrink-0"
           />
-          <span className="logo-wordmark-clip" style={{ marginLeft: -6, paddingLeft: 8 }}>
+          <span className="logo-wordmark-clip">
             <span key={logoKey} className="logo-wordmark text-ink">PLINTH</span>
           </span>
         </Link>
@@ -186,11 +186,9 @@ export default function NavBar() {
                 <IconPlus size={15} /> Post a Project
               </PrimaryButton>
 
-
-
               <Link
                 href="/agents"
-                className="relative text-[14px] text-inksoft hover:text-ink px-2.5 py-1.5 rounded-[4px] hover:bg-white/[0.04] transition-all duration-200 ease-out group"
+                className="relative text-[14px] text-inksoft hover:text-ink px-2.5 py-1.5 rounded-[4px] hover:bg-ink/[0.06] transition-all duration-200 ease-out group"
               >
                 Find Agents
                 <span className="absolute bottom-0.5 left-2.5 right-2.5 h-[1.5px] bg-accent scale-x-0 group-hover:scale-x-100 transition-transform duration-200 ease-out origin-left" />
@@ -198,7 +196,7 @@ export default function NavBar() {
 
               <Link
                 href="/dashboard"
-                className="relative text-[14px] text-inksoft hover:text-ink px-2.5 py-1.5 rounded-[4px] hover:bg-white/[0.04] transition-all duration-200 ease-out group"
+                className="relative text-[14px] text-inksoft hover:text-ink px-2.5 py-1.5 rounded-[4px] hover:bg-ink/[0.06] transition-all duration-200 ease-out group"
               >
                 Dashboard
                 <span className="absolute bottom-0.5 left-2.5 right-2.5 h-[1.5px] bg-accent scale-x-0 group-hover:scale-x-100 transition-transform duration-200 ease-out origin-left" />
@@ -206,7 +204,7 @@ export default function NavBar() {
 
               <Link
                 href="/earnings"
-                className="relative text-[14px] text-inksoft hover:text-ink px-2.5 py-1.5 rounded-[4px] hover:bg-white/[0.04] transition-all duration-200 ease-out group"
+                className="relative text-[14px] text-inksoft hover:text-ink px-2.5 py-1.5 rounded-[4px] hover:bg-ink/[0.06] transition-all duration-200 ease-out group"
               >
                 Earnings
                 <span className="absolute bottom-0.5 left-2.5 right-2.5 h-[1.5px] bg-accent scale-x-0 group-hover:scale-x-100 transition-transform duration-200 ease-out origin-left" />
@@ -224,7 +222,7 @@ export default function NavBar() {
 
               <Link
                 href="/messages"
-                className="group relative p-2 text-inksoft hover:text-ink rounded-full hover:bg-white/[0.04] transition-all duration-200 ease-out"
+                className="group relative p-2 text-inksoft hover:text-ink rounded-full hover:bg-ink/[0.06] transition-all duration-200 ease-out"
                 title="Messages"
                 aria-label="Messages"
               >
@@ -241,7 +239,7 @@ export default function NavBar() {
               <div className="relative">
                 <button
                   onClick={() => setNotifOpen((o) => !o)}
-                  className="group hover-bell relative p-2 text-inksoft hover:text-ink rounded-full hover:bg-white/[0.04] transition-all duration-200 ease-out"
+                  className="group hover-bell relative p-2 text-inksoft hover:text-ink rounded-full hover:bg-ink/[0.06] transition-all duration-200 ease-out"
                   title="Notifications"
                   aria-label="Notifications"
                 >
@@ -305,7 +303,7 @@ export default function NavBar() {
             <>
               <Link
                 href="/login"
-                className="relative text-[14px] text-inksoft hover:text-ink px-3 py-1.5 rounded-[4px] hover:bg-white/[0.04] transition-all duration-200 ease-out group"
+                className="relative text-[14px] text-inksoft hover:text-ink px-3 py-1.5 rounded-[4px] hover:bg-ink/[0.06] transition-all duration-200 ease-out group"
               >
                 Log in
                 <span className="absolute bottom-0.5 left-3 right-3 h-[1.5px] bg-accent scale-x-0 group-hover:scale-x-100 transition-transform duration-200 ease-out origin-left" />

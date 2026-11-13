@@ -79,7 +79,7 @@ export function Pill({ children, tone = "default", className = "" }) {
 export function PrimaryButton({ children, onClick, className = "", type = "button", disabled }) {
   return (
     <button type={type} onClick={onClick} disabled={disabled}
-      className={`inline-flex items-center justify-center gap-2 bg-ink text-paper hover:bg-accent font-medium text-[14px] px-5 py-2.5 rounded-[4px] transition-colors disabled:opacity-40 disabled:pointer-events-none ${className}`}>
+      className={`inline-flex items-center justify-center gap-2 bg-ink text-paper hover:bg-accent hover:text-white font-medium text-[14px] px-5 py-2.5 rounded-[8px] transition-colors disabled:opacity-40 disabled:pointer-events-none ${className}`}>
       {children}
     </button>
   );

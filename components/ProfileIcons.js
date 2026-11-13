@@ -37,6 +37,6 @@ export function Icon({ name, size = 16, className = "" }) {
 export const btnGhost =
   "btn-press inline-flex items-center justify-center gap-2 h-10 px-4 rounded-[10px] border border-line text-ink text-[13.5px] font-medium bg-transparent hover:border-ink transition-colors disabled:opacity-40";
 export const btnPrimary =
-  "btn-press inline-flex items-center justify-center gap-2 h-10 px-4 rounded-[10px] bg-ink text-paper text-[13.5px] font-medium hover:bg-accent transition-colors disabled:opacity-40";
+  "btn-press inline-flex items-center justify-center gap-2 h-10 px-4 rounded-[10px] bg-ink text-paper text-[13.5px] font-medium hover:bg-accent hover:text-white transition-colors disabled:opacity-40";
 export const btnText =
   "inline-flex items-center gap-1.5 text-[13px] text-ink hover:text-accent transition-colors disabled:opacity-40";
