@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { money } from "./ui";
 import DealPayment from "./DealPayment";
+import { notifyAdmins } from "../lib/notifications";
 
 const TICK = "\u2713";
 const STAR_ON = "\u2605";
@@ -152,6 +153,13 @@ export default function DealPanel({ deal, user, supabase, otherName, onMarkCompl
     const { error: rpcError } = await supabase.rpc(fn, { p_deal_id: deal.id, p_reason: reason.trim() });
     setBusy(false);
     if (rpcError) { setError(rpcError.message); return; }
+    // Notify admins of dispute or cancellation request
+    notifyAdmins(supabase, {
+      message: mode === "dispute"
+        ? `🚨 Dispute raised on deal for "${deal.project?.title || "project"}": "${reason.trim().slice(0, 60)}"`
+        : `⚠️ Cancellation requested on deal for "${deal.project?.title || "project"}": "${reason.trim().slice(0, 60)}"`,
+      link: "/admin/disputes",
+    }).then(() => {});
     setMode(null);
     setReason("");
     await loadRequests();
@@ -165,6 +173,12 @@ export default function DealPanel({ deal, user, supabase, otherName, onMarkCompl
     const { error: rpcError } = await supabase.rpc("respond_deal_cancel", { p_request_id: requestId, p_accept: accept });
     setBusy(false);
     if (rpcError) { setError(rpcError.message); return; }
+    if (accept) {
+      notifyAdmins(supabase, {
+        message: `🚫 Deal cancellation accepted for "${deal.project?.title || "project"}".`,
+        link: "/admin/disputes",
+      }).then(() => {});
+    }
     await loadRequests();
     await refreshDeal();
   }

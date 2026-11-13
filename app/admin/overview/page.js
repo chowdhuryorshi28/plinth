@@ -32,30 +32,41 @@ function Stat({ label, value }) {
 async function fetchDirectOverviewData(supabase) {
   try {
     const [
-      { data: deals },
-      { data: projects },
-      { data: profiles },
-      { data: disputes },
-      { data: withdrawals },
-      { data: payments },
+      dealsRes,
+      projectsRes,
+      profilesRes,
+      disputesTableRes,
+      disputesRpcRes,
+      withdrawalsTableRes,
+      withdrawalsRpcRes,
+      paymentsTableRes,
+      paymentsRpcRes,
+      verifsRpcRes,
+      verifsTableRes,
     ] = await Promise.all([
       supabase.from("deals").select("id, status, amount, created_at, completed_at"),
       supabase.from("projects").select("id, status, created_at"),
       supabase.from("profiles").select("id, created_at"),
       supabase.from("disputes").select("id, status"),
+      supabase.rpc("admin_list_disputes").then(r => r).catch(() => ({ data: null })),
       supabase.from("withdrawals").select("id, status, amount"),
+      supabase.rpc("admin_list_withdrawals").then(r => r).catch(() => ({ data: null })),
       supabase.from("payments").select("id, status, amount"),
+      supabase.rpc("admin_list_payments").then(r => r).catch(() => ({ data: null })),
+      supabase.rpc("admin_list_verifications").then(r => r).catch(() => ({ data: null })),
+      supabase.from("profile_verifications").select("id, status"),
     ]);
 
-    const allDeals = deals || [];
-    const allProjects = projects || [];
-    const allProfiles = profiles || [];
-    const allDisputes = disputes || [];
-    const allWithdrawals = withdrawals || [];
-    const allPayments = payments || [];
+    const allDeals = dealsRes.data || [];
+    const allProjects = projectsRes.data || [];
+    const allProfiles = profilesRes.data || [];
+    const allDisputes = disputesRpcRes?.data || disputesTableRes.data || [];
+    const allWithdrawals = withdrawalsRpcRes?.data || withdrawalsTableRes.data || [];
+    const allPayments = paymentsRpcRes?.data || paymentsTableRes.data || [];
+    const allVerifs = verifsRpcRes?.data || verifsTableRes.data || [];
 
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-    const users7d = allProfiles.filter((p) => p.created_at >= sevenDaysAgo).length;
+    const users7d = allProfiles.filter((p) => p.created_at && p.created_at >= sevenDaysAgo).length;
 
     const completedDeals = allDeals.filter((d) => d.status === "completed");
     const inProgressDeals = allDeals.filter((d) => ["accepted", "in_progress"].includes(d.status));
@@ -75,14 +86,15 @@ async function fetchDirectOverviewData(supabase) {
       .filter((w) => w.status === "completed" || w.status === "paid")
       .reduce((sum, w) => sum + (Number(w.amount) || 0), 0);
 
-    const pendingWithdrawalsList = allWithdrawals.filter((w) => w.status === "pending" || !w.status);
+    const pendingWithdrawalsList = allWithdrawals.filter((w) => ["pending", "requested"].includes(w.status) || !w.status);
     const pendingWithdrawalsCount = pendingWithdrawalsList.length;
     const pendingWithdrawalsAmount = pendingWithdrawalsList.reduce((sum, w) => sum + (Number(w.amount) || 0), 0);
 
     const openDisputes = allDisputes.filter((d) => ["open", "pending"].includes(d.status)).length;
-    const pendingPayments = allPayments.filter((p) => p.status === "pending").length + awaitingPaymentDeals.length;
+    const pendingPayments = allPayments.filter((p) => ["pending", "requested"].includes(p.status)).length + awaitingPaymentDeals.length;
 
     const openProjects = allProjects.filter((p) => ["open", "pending", "active"].includes(p.status)).length;
+    const pendingVerifs = allVerifs.filter((v) => v.status === "pending").length;
 
     const owedToUsers = Math.max(0, Math.round(valueCompleted * 0.9) - paidOut) + pendingWithdrawalsAmount;
 
@@ -90,6 +102,7 @@ async function fetchDirectOverviewData(supabase) {
       open_disputes: openDisputes,
       pending_payments: pendingPayments,
       pending_withdrawals: pendingWithdrawalsCount,
+      pending_verifications: pendingVerifs,
       value_total: valueTotal,
       value_completed: valueCompleted,
       value_in_progress: valueInProgress,
@@ -125,17 +138,24 @@ export default function AdminOverviewPage() {
   async function load() {
     setLoading(true);
     let overviewData = null;
+
+    // 1. Try RPC first, but only accept it if it contains real platform data (not the 0-stub)
     try {
       const { data, error: rpcError } = await supabase.rpc("admin_overview");
-      if (!rpcError && data && typeof data === "object" && Object.keys(data).length > 0) {
+      if (!rpcError && data && typeof data === "object" && data.users_total !== undefined && data.users_total > 0) {
         overviewData = data;
       }
     } catch (e) {
       console.warn("admin_overview RPC exception:", e);
     }
 
+    // 2. Direct database query fallback (computes live numbers across all tables)
+    const directData = await fetchDirectOverviewData(supabase);
     if (!overviewData) {
-      overviewData = await fetchDirectOverviewData(supabase);
+      overviewData = directData;
+    } else if (directData) {
+      // Merge in any missing metrics
+      overviewData = { ...directData, ...overviewData };
     }
 
     setError("");
@@ -161,12 +181,9 @@ export default function AdminOverviewPage() {
       cancelled_deals: 0,
     });
 
-    // Load pending verifications
-    const { count } = await supabase
-      .from("profile_verifications")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "pending");
-    setPendingVerifications(count || 0);
+    // Set pending verifications count from the best source
+    const pvCount = overviewData?.pending_verifications ?? directData?.pending_verifications ?? 0;
+    setPendingVerifications(pvCount);
 
     setLoading(false);
   }

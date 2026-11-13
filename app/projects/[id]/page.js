@@ -8,6 +8,7 @@ import { startOrOpenThread } from "../../../lib/chat";
 import { budgetLabel, negotiableLabel } from "../../../lib/format";
 import ReportButton from "../../../components/ReportButton";
 import VerifiedBadge from "../../../components/VerifiedBadge";
+import { notifyAdmins } from "../../../lib/notifications";
 
 // Clean UI icons matching the Profile page conventions
 function Icon({ name, size = 16, className = "" }) {
@@ -1163,6 +1164,11 @@ function DeleteButton({ project, router, supabase }) {
 
   async function handleDelete() {
     setDeleting(true);
+    // Notify admins of project cancellation/deletion
+    await notifyAdmins(supabase, {
+      message: `🗑️ Project cancelled / deleted: "${project.title}" by ${user.email || "owner"}.`,
+      link: "/admin/overview",
+    });
     await supabase.from("projects").delete().eq("id", project.id);
     router.push("/dashboard");
   }

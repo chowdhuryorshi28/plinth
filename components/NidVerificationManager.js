@@ -7,6 +7,7 @@ import {
   VerifiedBadge,
 } from "./ui";
 import { Icon, btnPrimary, btnGhost } from "./ProfileIcons";
+import { notifyAdmins } from "../lib/notifications";
 
 const BUCKET = "project-files";
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024; // 8 MB
@@ -217,6 +218,12 @@ export default function NidVerificationManager({
           has_id_card: true,
         }));
       }
+
+      // In-app notification for administrators
+      notifyAdmins(supabase, {
+        message: `🪪 Action required: New ${cardType === "student_id" ? "Student ID" : "National ID"} submitted by ${profile?.display_name || user.email || "Agent"} for verification.`,
+        link: "/admin/verifications",
+      }).then(() => {});
 
       // Send email notification (non-blocking)
       try {
