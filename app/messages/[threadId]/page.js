@@ -409,6 +409,99 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
             </div>
           </div>
 
+          {/* Sticky pinned offer bar — shows the active project offer at the top of the chat */}
+          {(() => {
+            const firstProjectMsg = messages.find(m => m.project_id);
+            const pinnedCard = firstProjectMsg ? projectCards[firstProjectMsg.project_id] : null;
+            if (!pinnedCard || pinnedCard.missing) return null;
+            const agentId = thread
+              ? (pinnedCard.owner_id === thread.owner_id ? thread.helper_id : thread.owner_id)
+              : null;
+            const isOwnerPin = user.id === pinnedCard.owner_id;
+            const isAgentPin = user.id === agentId;
+            const dealPin = deal && deal.project_id === pinnedCard.id && ["accepted", "completed"].includes(deal.status);
+            const canAcceptPin = isOwnerPin && pinnedCard.offer && ["pending", "shortlisted"].includes(pinnedCard.offer.status) && (!deal || ["completed", "cancelled"].includes(deal.status));
+            return (
+              <div className="shrink-0 mx-0 px-5 py-2.5 border-b border-line bg-surface/95 backdrop-blur-sm flex items-center gap-3 min-w-0">
+                {/* Project name + offer amount */}
+                <button
+                  onClick={() => router.push(`/projects/${pinnedCard.id}`)}
+                  className="flex items-center gap-2 min-w-0 flex-1 group"
+                >
+                  <div className="w-7 h-7 rounded-[6px] overflow-hidden border border-line shrink-0 bg-paperdim flex items-center justify-center">
+                    {pinnedCard.imageUrl
+                      ? <img src={pinnedCard.imageUrl} className="w-full h-full object-cover" alt="" />
+                      : <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-inksoft">
+                          <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>
+                        </svg>
+                    }
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[11.5px] font-semibold text-ink truncate group-hover:text-accent transition-colors leading-tight">{pinnedCard.title}</div>
+                    {pinnedCard.offer ? (
+                      <div className="flex items-center gap-1.5 text-[10px] text-inksoft">
+                        <span className="font-mono font-semibold text-accent">{money(pinnedCard.offer.amount)}</span>
+                        {pinnedCard.offer.delivery_days && (
+                          <>
+                            <span className="text-line">·</span>
+                            <span className="flex items-center gap-0.5">
+                              <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                              {pinnedCard.offer.delivery_days}d
+                            </span>
+                          </>
+                        )}
+                        {pinnedCard.offer.status && (
+                          <>
+                            <span className="text-line">·</span>
+                            <span className={`capitalize ${pinnedCard.offer.status === "shortlisted" ? "text-amber-500" : pinnedCard.offer.status === "accepted" ? "text-emerald-500" : ""}`}>{pinnedCard.offer.status}</span>
+                          </>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="text-[10px] text-inksoft">{pinnedCard.category}</div>
+                    )}
+                  </div>
+                </button>
+
+                {/* Action pills */}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {dealPin ? (
+                    <span className="flex items-center gap-1 text-[10.5px] font-semibold text-emerald-500 px-2.5 py-1 rounded-full border border-emerald-500/30 bg-emerald-500/10">
+                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                      {deal.status === "completed" ? "Completed" : "Active deal"}
+                    </span>
+                  ) : (
+                    <>
+                      {canAcceptPin && (
+                        <button
+                          onClick={() => acceptOfferForCard(pinnedCard)}
+                          className="btn-press text-[10.5px] font-semibold px-3 py-1.5 rounded-[8px] bg-ink text-paper hover:bg-accent transition-colors whitespace-nowrap"
+                        >
+                          Accept {money(pinnedCard.offer.amount)}
+                        </button>
+                      )}
+                      {(isAgentPin || isOwnerPin) && pinnedCard.offer && (
+                        <button
+                          onClick={() => {
+                            const el = document.querySelector("[data-offer-card]");
+                            el?.scrollIntoView({ behavior: "smooth", block: "center" });
+                          }}
+                          className="btn-press text-[10.5px] font-medium px-2.5 py-1.5 rounded-[8px] border border-line text-inksoft hover:border-accent hover:text-accent transition-colors whitespace-nowrap flex items-center gap-1"
+                        >
+                          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+                            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                          </svg>
+                          Edit
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
           <div ref={messagesContainerRef} className="flex-1 overflow-y-auto px-5 py-5 space-y-3 min-h-[140px]">
             {messages.length === 0 && (
               <p className="text-[13px] text-inksoft text-center mt-10">No messages yet — say hello.</p>
@@ -431,7 +524,7 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
                   </div>
                 )}
                 {m.project_id ? (
-                  <div className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
+                  <div className={`flex flex-col ${mine ? "items-end" : "items-start"}`} data-offer-card>
                     <ProjectCardMessage
                       card={projectCards[m.project_id]}
                       currentUserId={user.id}
@@ -633,10 +726,10 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, onClick, onAcce
 
   async function handleAcceptCounter() {
     const amt = parseInt(draftAmount, 10);
+    const days = parseInt(draftDays, 10);
     if (!amt || amt <= 0) return;
     setSaving(true);
-    await onCustomOffer(card, { amount: amt, delivery_days: card.offer?.delivery_days || 7, pitch: draftPitch.trim() });
-    // After updating offer, accept it
+    await onCustomOffer(card, { amount: amt, delivery_days: days || card.offer?.delivery_days || 7, pitch: "" });
     const updated = { ...card, offer: { ...card.offer, amount: amt } };
     await onAccept(updated, amt);
     setSaving(false);
@@ -651,9 +744,22 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, onClick, onAcce
   }
   function openCounter() {
     setDraftAmount(card.offer?.amount || "");
-    setDraftPitch("");
+    setDraftDays(card.offer?.delivery_days || "");
     setMode("counter");
   }
+
+  // Shared SVG icons
+  const IconEdit = () => (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+    </svg>
+  );
+  const IconPlus = () => (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+      <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+    </svg>
+  );
 
   return (
     <div className="w-80 sm:w-[340px] rounded-[16px] border border-line bg-surface shadow-md overflow-hidden">
@@ -716,7 +822,12 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, onClick, onAcce
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-[10.5px] uppercase tracking-wide text-inksoft font-medium">Agreed Offer</span>
             {card.offer.delivery_days && (
-              <span className="text-[10px] font-mono text-accent">{card.offer.delivery_days}d delivery</span>
+              <span className="flex items-center gap-1 text-[10px] font-mono text-accent">
+                <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+                </svg>
+                {card.offer.delivery_days}d delivery
+              </span>
             )}
           </div>
           <div className="text-[18px] font-display font-bold text-ink">{money(clientPays)}</div>
@@ -748,7 +859,7 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, onClick, onAcce
                 placeholder="e.g. 20000" />
             </div>
             <div className="w-20 shrink-0">
-              <label className="text-[10px] text-inksoft mb-1 block">Days</label>
+              <label className="text-[10px] text-inksoft mb-1 block">Delivery days</label>
               <input type="number" value={draftDays} onChange={e => setDraftDays(e.target.value)}
                 className="w-full h-8 px-2.5 rounded-[6px] border border-line text-[12px] text-ink bg-surface"
                 placeholder="7" />
@@ -775,18 +886,20 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, onClick, onAcce
       {/* Counter-offer form (client) */}
       {mode === "counter" && (
         <div className="mx-4 mb-3 rounded-[10px] border border-amber-400/30 bg-amber-400/5 p-3 space-y-2.5">
-          <div className="text-[11px] font-semibold text-amber-500 uppercase tracking-wide">Propose Custom Amount</div>
-          <div>
-            <label className="text-[10px] text-inksoft mb-1 block">Your offer (৳)</label>
-            <input type="number" value={draftAmount} onChange={e => setDraftAmount(e.target.value)}
-              className="w-full h-8 px-2.5 rounded-[6px] border border-line text-[12px] text-ink bg-surface"
-              placeholder="e.g. 18000" />
-          </div>
-          <div>
-            <label className="text-[10px] text-inksoft mb-1 block">Note (optional)</label>
-            <input type="text" value={draftPitch} onChange={e => setDraftPitch(e.target.value)}
-              className="w-full h-8 px-2.5 rounded-[6px] border border-line text-[12px] text-ink bg-surface"
-              placeholder="e.g. Agreed via chat" />
+          <div className="text-[11px] font-semibold text-amber-500 uppercase tracking-wide">Propose Custom Terms</div>
+          <div className="flex gap-2">
+            <div className="flex-1 min-w-0">
+              <label className="text-[10px] text-inksoft mb-1 block">Your offer (৳)</label>
+              <input type="number" value={draftAmount} onChange={e => setDraftAmount(e.target.value)}
+                className="w-full h-8 px-2.5 rounded-[6px] border border-line text-[12px] text-ink bg-surface"
+                placeholder="e.g. 18000" />
+            </div>
+            <div className="w-20 shrink-0">
+              <label className="text-[10px] text-inksoft mb-1 block">Delivery days</label>
+              <input type="number" value={draftDays} onChange={e => setDraftDays(e.target.value)}
+                className="w-full h-8 px-2.5 rounded-[6px] border border-line text-[12px] text-ink bg-surface"
+                placeholder="7" />
+            </div>
           </div>
           <div className="flex gap-2">
             <button onClick={() => setMode("idle")} className="flex-1 h-8 rounded-[6px] border border-line text-[12px] text-inksoft hover:text-ink hover:border-ink transition-colors">
@@ -823,20 +936,20 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, onClick, onAcce
           )}
           {canAccept && (
             <button onClick={openCounter}
-              className="btn-press w-full rounded-[10px] border border-line text-inksoft font-medium text-[12px] py-2 hover:border-accent hover:text-accent transition-colors">
-              ✏️ Propose Custom Amount
+              className="btn-press w-full rounded-[10px] border border-line text-inksoft font-medium text-[12px] py-2 hover:border-accent hover:text-accent transition-colors flex items-center justify-center gap-1.5">
+              <IconEdit /> Propose Custom Terms
             </button>
           )}
           {isAgent && hasOffer && (
             <button onClick={openEdit}
-              className="btn-press w-full rounded-[10px] border border-line text-inksoft font-medium text-[12px] py-2 hover:border-accent hover:text-accent transition-colors">
-              ✏️ Modify / Update Offer
+              className="btn-press w-full rounded-[10px] border border-line text-inksoft font-medium text-[12px] py-2 hover:border-accent hover:text-accent transition-colors flex items-center justify-center gap-1.5">
+              <IconEdit /> Modify / Update Offer
             </button>
           )}
           {isAgent && !hasOffer && (
             <button onClick={openEdit}
-              className="btn-press w-full rounded-[10px] bg-accent text-white font-semibold text-[12.5px] py-2.5 hover:opacity-90 transition-opacity">
-              + Send Custom Offer
+              className="btn-press w-full rounded-[10px] bg-accent text-white font-semibold text-[12.5px] py-2.5 hover:opacity-90 transition-opacity flex items-center justify-center gap-1.5">
+              <IconPlus /> Send Custom Offer
             </button>
           )}
         </div>
