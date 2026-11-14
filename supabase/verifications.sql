@@ -258,23 +258,97 @@ returns boolean language sql security definer as $$
   );
 $$;
 
--- 7. Helper RPC for admin overview dashboard
+-- 7. Helper RPC for admin overview dashboard (security definer = bypasses RLS)
 create or replace function admin_overview()
 returns jsonb language plpgsql security definer as $$
 declare
   result jsonb;
+  v_users_total bigint := 0;
+  v_users_7d bigint := 0;
+  v_open_projects bigint := 0;
+  v_active_deals bigint := 0;
+  v_completed_deals bigint := 0;
+  v_cancelled_deals bigint := 0;
+  v_disputed_deals bigint := 0;
+  v_awaiting_payment bigint := 0;
+  v_value_completed numeric := 0;
+  v_value_in_progress numeric := 0;
+  v_paid_out numeric := 0;
+  v_pending_withdrawals bigint := 0;
+  v_pending_payments bigint := 0;
+  v_open_disputes bigint := 0;
+  v_pending_verifications bigint := 0;
 begin
+  -- Users
+  select count(*) into v_users_total from profiles;
+  select count(*) into v_users_7d from profiles where created_at >= now() - interval '7 days';
+
+  -- Projects
+  begin
+    select count(*) into v_open_projects from projects where status in ('open','pending','active');
+  exception when others then v_open_projects := 0; end;
+
+  -- Deals
+  begin
+    select
+      count(*) filter (where status in ('accepted','in_progress')),
+      count(*) filter (where status = 'completed'),
+      count(*) filter (where status = 'cancelled'),
+      count(*) filter (where status in ('disputed','under_review')),
+      count(*) filter (where status = 'awaiting_payment'),
+      coalesce(sum(amount) filter (where status = 'completed'), 0),
+      coalesce(sum(amount) filter (where status in ('accepted','in_progress')), 0)
+    into v_active_deals, v_completed_deals, v_cancelled_deals, v_disputed_deals,
+         v_awaiting_payment, v_value_completed, v_value_in_progress
+    from deals;
+  exception when others then null; end;
+
+  -- Withdrawals
+  begin
+    select
+      count(*) filter (where status in ('pending','requested')),
+      coalesce(sum(amount) filter (where status in ('completed','paid')), 0)
+    into v_pending_withdrawals, v_paid_out
+    from withdrawals;
+  exception when others then null; end;
+
+  -- Payments
+  begin
+    select count(*) into v_pending_payments
+    from payments where status in ('pending','requested');
+  exception when others then v_pending_payments := 0; end;
+
+  -- Disputes
+  begin
+    select count(*) into v_open_disputes
+    from disputes where status in ('open','pending');
+  exception when others then v_open_disputes := v_disputed_deals; end;
+
+  -- Verifications
+  select count(*) into v_pending_verifications
+  from profile_verifications where status = 'pending';
+
   result := jsonb_build_object(
-    'open_disputes', 0,
-    'pending_payments', 0,
-    'pending_withdrawals', 0,
-    'value_total', 0,
-    'value_completed', 0,
-    'value_in_progress', 0,
-    'fees_total', 0,
-    'fees_earned', 0,
-    'fees_pending', 0,
-    'paid_out', 0
+    'users_total', v_users_total,
+    'users_7d', v_users_7d,
+    'open_projects', v_open_projects,
+    'active_deals', v_active_deals,
+    'completed_deals', v_completed_deals,
+    'cancelled_deals', v_cancelled_deals,
+    'disputed_deals', v_disputed_deals,
+    'awaiting_payment', v_awaiting_payment,
+    'value_total', v_value_completed + v_value_in_progress,
+    'value_completed', v_value_completed,
+    'value_in_progress', v_value_in_progress,
+    'fees_total', round((v_value_completed + v_value_in_progress) * 0.1),
+    'fees_earned', round(v_value_completed * 0.1),
+    'fees_pending', round(v_value_in_progress * 0.1),
+    'paid_out', v_paid_out,
+    'owed_to_users', greatest(0, round(v_value_completed * 0.9) - v_paid_out),
+    'pending_withdrawals', v_pending_withdrawals,
+    'pending_payments', v_pending_payments + v_awaiting_payment,
+    'open_disputes', greatest(v_open_disputes, v_disputed_deals),
+    'pending_verifications', v_pending_verifications
   );
   return result;
 end;

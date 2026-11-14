@@ -139,23 +139,21 @@ export default function AdminOverviewPage() {
     setLoading(true);
     let overviewData = null;
 
-    // 1. Try RPC first, but only accept it if it contains real platform data (not the 0-stub)
+    // 1. Try RPC first (security definer — bypasses RLS, returns real live data)
     try {
       const { data, error: rpcError } = await supabase.rpc("admin_overview");
-      if (!rpcError && data && typeof data === "object" && data.users_total !== undefined && data.users_total > 0) {
+      // Accept RPC result if it has the right shape (even if users_total is 0 on a new platform)
+      if (!rpcError && data && typeof data === "object" && "open_disputes" in data && "pending_verifications" in data) {
         overviewData = data;
       }
     } catch (e) {
       console.warn("admin_overview RPC exception:", e);
     }
 
-    // 2. Direct database query fallback (computes live numbers across all tables)
-    const directData = await fetchDirectOverviewData(supabase);
+    // 2. Direct database query fallback if RPC failed or returned old stub shape
     if (!overviewData) {
+      const directData = await fetchDirectOverviewData(supabase);
       overviewData = directData;
-    } else if (directData) {
-      // Merge in any missing metrics
-      overviewData = { ...directData, ...overviewData };
     }
 
     setError("");
