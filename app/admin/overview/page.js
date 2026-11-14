@@ -158,6 +158,24 @@ export default function AdminOverviewPage() {
       overviewData = directData;
     }
 
+    // Fetch pending payments strictly the same way AdminPaymentsPage does
+    let pendingPaymentsCount = 0;
+    try {
+      const { data: paymentsRpcList, error: pRpcErr } = await supabase.rpc("admin_list_payments");
+      if (!pRpcErr && Array.isArray(paymentsRpcList)) {
+        pendingPaymentsCount = paymentsRpcList.filter((r) => r.payment_status === "pending").length;
+      } else {
+        const { data: paymentsTableList } = await supabase.from("payments").select("id, status, payment_status");
+        pendingPaymentsCount = (paymentsTableList || []).filter((r) => r.payment_status === "pending" || r.status === "pending").length;
+      }
+    } catch (e) {
+      console.warn("fetch pending payments count error:", e);
+    }
+
+    if (overviewData) {
+      overviewData = { ...overviewData, pending_payments: pendingPaymentsCount };
+    }
+
     setError("");
     setD(overviewData || {
       open_disputes: 0,
