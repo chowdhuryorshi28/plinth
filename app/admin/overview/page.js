@@ -91,7 +91,9 @@ async function fetchDirectOverviewData(supabase) {
     const pendingWithdrawalsAmount = pendingWithdrawalsList.reduce((sum, w) => sum + (Number(w.amount) || 0), 0);
 
     const openDisputes = allDisputes.filter((d) => ["open", "pending"].includes(d.status)).length;
-    const pendingPayments = allPayments.filter((p) => ["pending", "requested"].includes(p.status)).length + awaitingPaymentDeals.length;
+    // Count only actual payment submissions that need review (status === "pending" or payment_status === "pending")
+    // Do NOT add awaitingPaymentDeals, as awaiting_payment deals haven't had money sent/submitted for review yet
+    const pendingPayments = allPayments.filter((p) => (p.status === "pending" || p.payment_status === "pending")).length;
 
     const openProjects = allProjects.filter((p) => ["open", "pending", "active"].includes(p.status)).length;
     const pendingVerifs = allVerifs.filter((v) => v.status === "pending").length;

@@ -346,7 +346,7 @@ begin
     'paid_out', v_paid_out,
     'owed_to_users', greatest(0, round(v_value_completed * 0.9) - v_paid_out),
     'pending_withdrawals', v_pending_withdrawals,
-    'pending_payments', v_pending_payments + v_awaiting_payment,
+    'pending_payments', v_pending_payments,
     'open_disputes', greatest(v_open_disputes, v_disputed_deals),
     'pending_verifications', v_pending_verifications
   );
