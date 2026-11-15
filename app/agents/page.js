@@ -69,12 +69,11 @@ export default function ExpertsDirectoryPage() {
       const from = pageIndex * PAGE_SIZE;
       const to = from + PAGE_SIZE - 1;
 
-      // Query 1: Fetch 20 profiles
+      // Query 1: Fetch profiles (all accounts visible)
       const { data: profilesData, error: profilesErr } = await supabase
         .from("profiles")
         .select("id, display_name, avatar_url, specialty, district, bio, skills, rating_sum, rating_count, completed_count, verification_status, email_verified, featured_portfolio_id, created_at, available_for_work")
-        .eq("search_ready", true)
-        .order("rating_sum", { ascending: false })
+        .order("rating_sum", { ascending: false, nullsFirst: false })
         .range(from, to);
 
       if (profilesErr) throw profilesErr;
@@ -571,7 +570,7 @@ export default function ExpertsDirectoryPage() {
                   <div className="space-y-3">
                     <div className="flex items-start gap-3.5">
                       <Link href={`/agents/${item.id}`} className="shrink-0">
-                        <Avatar tag={initials(item.display_name)} size={52} src={item.avatar_url} />
+                        <Avatar tag={initials(item.display_name || "Expert")} size={52} src={item.avatar_url} />
                       </Link>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
@@ -579,7 +578,7 @@ export default function ExpertsDirectoryPage() {
                             href={`/agents/${item.id}`}
                             className="font-display font-bold text-[17px] text-ink hover:text-accent transition-colors truncate"
                           >
-                            {item.display_name}
+                            {item.display_name || "Expert"}
                           </Link>
                           {item.email_verified && <VerifiedBadge verified={true} />}
                           {item.verification_status === "verified" && (
