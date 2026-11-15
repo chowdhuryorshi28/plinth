@@ -1,4 +1,5 @@
 "use client";
+import { useState } from "react";
 import { Icon } from "./ProfileIcons";
 
 const ACTION_ICON = {
@@ -35,6 +36,7 @@ function Ring({ score }) {
 }
 
 export default function ProfileCompleteness({ profile, portfolioCount = 0, educationCount = 0, onAction }) {
+  const [isOpen, setIsOpen] = useState(false);
   const skills = (profile?.skills || []).filter((s) => (s || "").trim()).length;
   const hasPhoto = !!(profile?.avatar_url || "").trim();
   const hasIdCard = Boolean(
@@ -70,58 +72,118 @@ export default function ProfileCompleteness({ profile, portfolioCount = 0, educa
   }
 
   return (
-    <section className="border border-line rounded-[14px] bg-surface p-6">
-      <div className="flex items-center gap-5">
+    <section className="border border-line rounded-[14px] bg-surface p-5 md:p-6 transition-all">
+      <div className="flex items-center gap-4 md:gap-5">
         <Ring score={score} />
         <div className="flex-1 min-w-0">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="font-display font-bold text-[18px] text-ink">Profile completeness</h2>
-            <span className={`font-mono text-[16px] font-semibold ${score === 100 ? "text-[var(--green,#46c48a)]" : "text-accent"}`}>{score}%</span>
-          </div>
-          <div className="h-2 rounded-full bg-paperdim mt-3 overflow-hidden" role="progressbar" aria-valuenow={score} aria-valuemin={0} aria-valuemax={100}>
-            <div className="h-full rounded-full bg-accent transition-all" style={{ width: score + "%" }} />
-          </div>
-          <p className={`text-[13px] mt-2.5 ${listed ? "text-inksoft" : "text-[var(--amber)] font-medium"}`}>{nudge}</p>
-        </div>
-      </div>
-
-      <div className="mt-6 grid grid-cols-1 md:grid-cols-[1fr_auto] gap-6">
-        <ul className="space-y-3">
-          {items.map((it) => (
-            <li key={it.key} className="flex items-center gap-3 text-[14px]">
+          <div className="flex items-center justify-between gap-2.5 flex-wrap">
+            <h2 className="font-display font-bold text-[17px] md:text-[18px] text-ink">
+              Profile completeness
+            </h2>
+            <div className="flex items-center gap-2.5">
               <span
-                className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${it.done ? "bg-accent text-white" : "border border-line"}`}
-                aria-hidden="true"
+                className={`font-mono text-[16px] font-semibold ${
+                  score === 100 ? "text-[var(--green,#46c48a)]" : "text-accent"
+                }`}
               >
-                {it.done && <Icon name="check" size={12} />}
+                {score}%
               </span>
-              <span className={it.done ? "text-ink" : "text-inksoft"}>{it.label}</span>
-            </li>
-          ))}
-        </ul>
-
-        <div className="md:border-l md:border-line md:pl-6 md:min-w-[260px] space-y-3.5 self-center">
-          {missing.length === 0 ? (
-            <p className="flex items-center gap-2 text-[13.5px] text-[var(--green,#46c48a)]">
-              <Icon name="check" size={16} /> Your profile is complete.
-            </p>
-          ) : (
-            missing.map((it) =>
-              onAction ? (
-                <button
-                  key={it.key}
-                  type="button"
-                  onClick={() => onAction(it.key)}
-                  className="flex items-center gap-2.5 text-[13.5px] text-accent hover:text-ink transition-colors text-left"
+              <button
+                type="button"
+                onClick={() => setIsOpen(!isOpen)}
+                className="btn-press inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] border border-line bg-paperdim/50 hover:bg-paperdim text-ink text-[12px] font-medium transition-all min-h-[36px]"
+                aria-expanded={isOpen}
+                aria-controls="completeness-checklist"
+              >
+                <span>{isOpen ? "Hide details" : "Show details"}</span>
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  className={`transition-transform duration-200 ${
+                    isOpen ? "rotate-180" : ""
+                  }`}
                 >
-                  <Icon name={ACTION_ICON[it.key]} size={16} />
-                  <span>{it.hint}</span>
-                </button>
-              ) : null
-            )
-          )}
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div
+            className="h-2 rounded-full bg-paperdim mt-3 overflow-hidden"
+            role="progressbar"
+            aria-valuenow={score}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <div
+              className="h-full rounded-full bg-accent transition-all"
+              style={{ width: score + "%" }}
+            />
+          </div>
+          <p
+            className={`text-[13px] mt-2.5 ${
+              listed ? "text-inksoft" : "text-[var(--amber)] font-medium"
+            }`}
+          >
+            {nudge}
+          </p>
         </div>
       </div>
+
+      {/* Collapsible Details Section */}
+      {isOpen && (
+        <div
+          id="completeness-checklist"
+          className="mt-6 pt-5 border-t border-line grid grid-cols-1 md:grid-cols-[1fr_auto] gap-6"
+        >
+          <ul className="space-y-3">
+            {items.map((it) => (
+              <li key={it.key} className="flex items-center gap-3 text-[14px]">
+                <span
+                  className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
+                    it.done ? "bg-accent text-white" : "border border-line"
+                  }`}
+                  aria-hidden="true"
+                >
+                  {it.done && <Icon name="check" size={12} />}
+                </span>
+                <span className={it.done ? "text-ink" : "text-inksoft"}>
+                  {it.label}
+                </span>
+              </li>
+            ))}
+          </ul>
+
+          <div className="md:border-l md:border-line md:pl-6 md:min-w-[260px] space-y-3.5 self-center">
+            {missing.length === 0 ? (
+              <p className="flex items-center gap-2 text-[13.5px] text-[var(--green,#46c48a)]">
+                <Icon name="check" size={16} /> Your profile is complete.
+              </p>
+            ) : (
+              missing.map((it) =>
+                onAction ? (
+                  <button
+                    key={it.key}
+                    type="button"
+                    onClick={() => onAction(it.key)}
+                    className="flex items-center gap-2.5 text-[13.5px] text-accent hover:text-ink transition-colors text-left min-h-[44px]"
+                  >
+                    <Icon name={ACTION_ICON[it.key]} size={16} />
+                    <span>{it.hint}</span>
+                  </button>
+                ) : null
+              )
+            )}
+          </div>
+        </div>
+      )}
     </section>
   );
 }
