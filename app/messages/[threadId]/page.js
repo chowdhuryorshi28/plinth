@@ -24,6 +24,23 @@ export default function ChatDetailPage() {
   const [text, setText] = useState("");
   const [otherTyping, setOtherTyping] = useState(false);
   const [otherSkillScores, setOtherSkillScores] = useState([]);
+
+  const isOwner = user && thread ? user.id === thread.owner_id : false;
+  const otherId = user && thread ? (user.id === thread.owner_id ? thread.helper_id : thread.owner_id) : null;
+  const otherIsOnline = useOnline(otherId);
+  const onlineIds = useOnlineSet();
+
+  useEffect(() => {
+    if (!otherId) return;
+    supabase
+      .rpc("get_experts_skill_scores", { expert_ids: [otherId] })
+      .then(({ data, error }) => {
+        if (!error && Array.isArray(data)) {
+          setOtherSkillScores(data);
+        }
+      })
+      .catch(() => {});
+  }, [otherId]);
   const [ratingStars, setRatingStars] = useState(0);
   const [ratingComment, setRatingComment] = useState("");
   const [ratingSubmitted, setRatingSubmitted] = useState(false);
@@ -430,28 +447,12 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
     return <div className="max-w-3xl mx-auto px-5 py-16 text-inksoft">Conversation not found.</div>;
   }
 
-  const isOwner = user.id === thread.owner_id;
-  const otherId = isOwner ? thread.helper_id : thread.owner_id;
   const otherProfile = isOwner ? thread.helper : thread.owner;
   const otherName = otherProfile?.display_name;
   const otherAvatar = otherProfile?.avatar_url;
   const dealIsOwner = deal && user.id === deal.owner_id;
   const otherRating = otherProfile?.rating_count ? (otherProfile.rating_sum / otherProfile.rating_count).toFixed(1) : null;
   const otherHasAgentProfile = otherProfile?.specialty || (otherProfile?.skills || []).length > 0 || otherProfile?.rating_count > 0;
-  const otherIsOnline = useOnline(otherId);
-  const onlineIds = useOnlineSet();
-
-  useEffect(() => {
-    if (!otherId) return;
-    supabase
-      .rpc("get_experts_skill_scores", { expert_ids: [otherId] })
-      .then(({ data, error }) => {
-        if (!error && Array.isArray(data)) {
-          setOtherSkillScores(data);
-        }
-      })
-      .catch(() => {});
-  }, [otherId]);
 
   return (
     <div className="chat-page-height overflow-hidden px-5 md:px-8 py-4 flex flex-col">
