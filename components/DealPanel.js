@@ -59,9 +59,13 @@ export default function DealPanel({ deal, user, supabase, otherName, onMarkCompl
   const [ratingStars, setRatingStars] = useState(0);
   const [ratingComment, setRatingComment] = useState("");
   const [ratingSubmitted, setRatingSubmitted] = useState(false);
-   const [submittingRating, setSubmittingRating] = useState(false);
+  const [submittingRating, setSubmittingRating] = useState(false);
   const [ratingChecked, setRatingChecked] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [dealSkills, setDealSkills] = useState([]); // Pre-listed skills tied to project & expert
+  const [ratedSkills, setRatedSkills] = useState({}); // { [skill]: score }
+  const [selectedAddSkill, setSelectedAddSkill] = useState("");
+  const [catalogOptions, setCatalogOptions] = useState([]);
 
   async function loadRequests() {
     const { data } = await supabase
@@ -86,6 +90,32 @@ export default function DealPanel({ deal, user, supabase, otherName, onMarkCompl
       .then(({ data }) => { if (!stale) setOffer(data || null); });
     supabase.from("ratings").select("id").eq("deal_id", deal.id).maybeSingle()
         .then(({ data }) => { if (!stale) { setRatingSubmitted(!!data); setRatingChecked(true); } });
+
+    // Load project category, required software, and expert's listed skills to seed rating skills
+    Promise.all([
+      supabase.from("projects").select("category, software").eq("id", deal.project_id).maybeSingle(),
+      supabase.from("profiles").select("skills").eq("id", deal.helper_id).maybeSingle(),
+      supabase.from("skill_catalog").select("name, kind"),
+    ]).then(([projRes, profileRes, catRes]) => {
+      if (stale) return;
+      const validCatalog = (catRes?.data || []).map((c) => c.name);
+      setCatalogOptions(validCatalog);
+
+      const candidates = new Set();
+      const proj = projRes?.data;
+      if (proj?.category && (validCatalog.length === 0 || validCatalog.includes(proj.category))) {
+        candidates.add(proj.category);
+      }
+      (proj?.software || []).forEach((s) => {
+        if (validCatalog.length === 0 || validCatalog.includes(s)) candidates.add(s);
+      });
+      const expertSkills = profileRes?.data?.skills || [];
+      expertSkills.forEach((s) => {
+        if (validCatalog.length === 0 || validCatalog.includes(s)) candidates.add(s);
+      });
+
+      setDealSkills(Array.from(candidates).slice(0, 5));
+    });
     return () => { stale = true; };
   }, [deal.id]);
 
@@ -187,15 +217,57 @@ export default function DealPanel({ deal, user, supabase, otherName, onMarkCompl
     if (!ratingStars) return;
     setSubmittingRating(true);
     setError("");
-    const { error: ratingError } = await supabase.from("ratings").insert({
-      deal_id: deal.id, rater_id: user.id, ratee_id: deal.helper_id,
-      stars: ratingStars, comment: ratingComment.trim(),
+
+    // Prepare rated skills payload (at most 5 skills, score between 1 and 5)
+    const skillsPayload = Object.entries(ratedSkills)
+      .filter(([_, score]) => score >= 1 && score <= 5)
+      .slice(0, 5)
+      .map(([skill, score]) => ({ skill, score }));
+
+    // Try RPC first for security definer single-transaction rating + skill ratings
+    const { error: rpcError } = await supabase.rpc("submit_deal_rating", {
+      p_deal_id: deal.id,
+      p_stars: ratingStars,
+      p_comment: ratingComment.trim(),
+      p_skills: skillsPayload,
     });
-    if (ratingError) {
-      setError(ratingError.message);
-    } else {
-      setRatingSubmitted(true);
+
+    if (rpcError) {
+      console.warn("submit_deal_rating RPC fallback:", rpcError);
+      // Fallback: direct table insert
+      const { data: insertedRating, error: ratingError } = await supabase.from("ratings").insert({
+        deal_id: deal.id,
+        rater_id: user.id,
+        ratee_id: deal.helper_id,
+        stars: ratingStars,
+        comment: ratingComment.trim(),
+      }).select().single();
+
+      if (ratingError) {
+        setError(ratingError.message);
+        setSubmittingRating(false);
+        return;
+      }
+
+      // Update aggregate on profile
+      const { data: agentProfile } = await supabase.from("profiles").select("rating_sum, rating_count").eq("id", deal.helper_id).single();
+      await supabase.from("profiles").update({
+        rating_sum: (agentProfile?.rating_sum || 0) + ratingStars,
+        rating_count: (agentProfile?.rating_count || 0) + 1,
+      }).eq("id", deal.helper_id);
+
+      // Insert rating_skills rows if any
+      if (insertedRating && skillsPayload.length > 0) {
+        const rows = skillsPayload.map((s) => ({
+          rating_id: insertedRating.id,
+          skill: s.skill,
+          score: s.score,
+        }));
+        await supabase.from("rating_skills").insert(rows);
+      }
     }
+
+    setRatingSubmitted(true);
     setSubmittingRating(false);
   }
 
@@ -428,37 +500,149 @@ export default function DealPanel({ deal, user, supabase, otherName, onMarkCompl
       {error && <p className="text-[12.5px] text-red-500 mt-3">{error}</p>}
 
       {isOwner && finished && !ratingSubmitted && (
-        <div className="mt-4 pt-4 border-t border-line">
-          <p className="text-[13px] text-ink font-medium mb-2">Rate this agent</p>
-          <div className="flex items-center gap-1 mb-3">
-            {[1, 2, 3, 4, 5].map((n) => (
-              <button
-                type="button"
-                key={n}
-                onClick={() => setRatingStars(n)}
-                aria-label={n + " star" + (n > 1 ? "s" : "")}
-                className={`text-[22px] leading-none transition-colors ${
-                  n <= ratingStars ? "text-[var(--amber,#D7A354)]" : "text-line"
-                }`}
-              >
-                {n <= ratingStars ? STAR_ON : STAR_OFF}
-              </button>
-            ))}
+        <div className="mt-4 pt-4 border-t border-line space-y-4">
+          <div>
+            <p className="text-[13px] text-ink font-medium mb-2">Rate this expert</p>
+            <div className="flex items-center gap-1 mb-2">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button
+                  type="button"
+                  key={n}
+                  onClick={() => setRatingStars(n)}
+                  aria-label={n + " star" + (n > 1 ? "s" : "")}
+                  className={`text-[24px] min-h-[44px] min-w-[44px] flex items-center justify-center leading-none transition-colors ${
+                    n <= ratingStars ? "text-[var(--amber,#D7A354)]" : "text-line"
+                  }`}
+                >
+                  {n <= ratingStars ? STAR_ON : STAR_OFF}
+                </button>
+              ))}
+            </div>
+            <input
+              id="ratingComment"
+              name="ratingComment"
+              aria-label="Optional comment"
+              value={ratingComment}
+              onChange={(e) => setRatingComment(e.target.value)}
+              placeholder={"Optional comment\u2026"}
+              className="w-full h-10 px-3 rounded-[4px] border border-line text-[13px] text-ink bg-paper"
+            />
           </div>
-          <input
-            id="ratingComment"
-            name="ratingComment"
-            aria-label="Optional comment"
-            value={ratingComment}
-            onChange={(e) => setRatingComment(e.target.value)}
-            placeholder={"Optional comment\u2026"}
-            className="w-full h-10 px-3 rounded-[4px] border border-line text-[13px] text-ink mb-2 bg-paper"
-          />
+
+          {/* Rate their skills (optional) */}
+          <div className="border border-line/70 rounded-[8px] p-3.5 bg-paperdim/30 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[12.5px] font-medium text-ink">
+                Rate their skills <span className="text-inksoft font-normal">(optional)</span>
+              </span>
+              <span className="text-[11px] font-mono text-inksoft">
+                {Object.keys(ratedSkills).length}/5 rated
+              </span>
+            </div>
+
+            {/* List of skills available to rate */}
+            <div className="space-y-2.5">
+              {dealSkills.map((sk) => {
+                const currentScore = ratedSkills[sk];
+                const isRated = currentScore !== undefined;
+
+                return (
+                  <div key={sk} className="space-y-1 bg-surface p-2.5 rounded-[6px] border border-line">
+                    <div className="flex items-center justify-between text-[12px]">
+                      <span className="font-medium text-ink truncate max-w-[160px]">{sk}</span>
+                      <div className="flex items-center gap-2">
+                        {isRated ? (
+                          <>
+                            <span className="font-mono font-bold text-accent">{currentScore} / 5</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = { ...ratedSkills };
+                                delete next[sk];
+                                setRatedSkills(next);
+                              }}
+                              className="text-[11px] text-inksoft hover:text-red-500 underline min-h-[36px] flex items-center px-1"
+                            >
+                              Skip
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={Object.keys(ratedSkills).length >= 5}
+                            onClick={() => {
+                              if (Object.keys(ratedSkills).length < 5) {
+                                setRatedSkills((prev) => ({ ...prev, [sk]: 5 }));
+                              }
+                            }}
+                            className="text-[11px] font-medium text-accent hover:underline min-h-[36px] flex items-center px-1 disabled:opacity-40"
+                          >
+                            + Rate this skill
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {isRated && (
+                      <div className="pt-1 flex items-center gap-3">
+                        <label htmlFor={`skill-slider-${sk}`} className="sr-only">Score for {sk}</label>
+                        <input
+                          id={`skill-slider-${sk}`}
+                          type="range"
+                          min="1"
+                          max="5"
+                          step="1"
+                          value={currentScore}
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            setRatedSkills((prev) => ({ ...prev, [sk]: val }));
+                          }}
+                          className="w-full h-8 accent-accent cursor-pointer"
+                        />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Add a skill picker */}
+            {dealSkills.length < 5 && catalogOptions.length > 0 && (
+              <div className="flex items-center gap-2 pt-1 flex-wrap">
+                <select
+                  value={selectedAddSkill}
+                  onChange={(e) => setSelectedAddSkill(e.target.value)}
+                  className="h-9 px-2.5 rounded-[4px] border border-line text-[12.5px] text-ink bg-paper flex-1 min-w-[140px]"
+                >
+                  <option value="">Add a skill from catalog…</option>
+                  {catalogOptions
+                    .filter((opt) => !dealSkills.includes(opt))
+                    .map((opt) => (
+                      <option key={opt} value={opt}>{opt}</option>
+                    ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={!selectedAddSkill || dealSkills.includes(selectedAddSkill)}
+                  onClick={() => {
+                    if (selectedAddSkill && !dealSkills.includes(selectedAddSkill)) {
+                      setDealSkills((prev) => [...prev, selectedAddSkill]);
+                      setSelectedAddSkill("");
+                    }
+                  }}
+                  className="btn-press text-[12px] font-medium px-3 h-9 rounded-[4px] border border-line text-ink hover:border-accent disabled:opacity-40"
+                >
+                  + Add
+                </button>
+              </div>
+            )}
+          </div>
+
           <button
             type="button"
             onClick={submitRating}
             disabled={!ratingStars || submittingRating}
-            className="btn-press bg-ink text-paper hover:bg-accent font-medium text-[13px] px-4 py-2 rounded-[4px] disabled:opacity-40"
+            className="btn-press bg-ink text-paper hover:bg-accent font-medium text-[13px] px-5 py-2.5 rounded-[6px] disabled:opacity-40 min-h-[44px]"
           >
             {submittingRating ? "Submitting\u2026" : "Submit rating"}
           </button>

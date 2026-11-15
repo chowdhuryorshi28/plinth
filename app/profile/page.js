@@ -8,6 +8,7 @@ import ProfileCompleteness from "../../components/ProfileCompleteness";
 import VerifiedBadge from "../../components/VerifiedBadge";
 import PortfolioManager from "../../components/PortfolioManager";
 import EducationManager from "../../components/EducationManager";
+import SkillScores from "../../components/SkillScores";
 import { Icon, btnGhost, btnPrimary, btnText } from "../../components/ProfileIcons";
 import { BD_DISTRICTS } from "../../lib/districts";
 
@@ -40,6 +41,7 @@ export default function ProfilePage() {
   const avatarInputRef = useRef(null);
   const [user, setUser] = useState(undefined);
   const [profile, setProfile] = useState(null);
+  const [skillScores, setSkillScores] = useState([]);
   const [editing, setEditing] = useState(false);
   const [draftSkills, setDraftSkills] = useState([]);
 
@@ -94,6 +96,14 @@ export default function ProfilePage() {
         setDraftBio(data?.bio || "");
         setDraftSpecialty(data?.specialty || "");
         setDraftName(data?.display_name || "");
+
+        // Load skill scores for this user
+        supabase
+          .rpc("get_experts_skill_scores", { expert_ids: [user.id] })
+          .then(({ data: scores, error: scErr }) => {
+            if (!scErr && Array.isArray(scores)) setSkillScores(scores);
+          })
+          .catch(() => {});
 
         // Fetch firm details if firm account or if firm record exists
         const { data: firmData } = await supabase
@@ -694,6 +704,16 @@ export default function ProfilePage() {
                   <div className="text-[12px] text-inksoft mt-1">Completed projects</div>
                 </div>
               </div>
+
+              {/* Skill Scores (Full Variant) directly below rating stats */}
+              {skillScores.length > 0 && (
+                <div className="border-t border-line mt-6 pt-5 max-w-md">
+                  <h3 className="text-[11.5px] uppercase font-mono tracking-wider text-inksoft mb-3">
+                    Skill Ratings
+                  </h3>
+                  <SkillScores scores={skillScores} variant="full" />
+                </div>
+              )}
 
               <div className="border-t border-line mt-6 pt-5">
                 {editingBio ? (

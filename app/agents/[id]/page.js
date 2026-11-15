@@ -12,6 +12,7 @@ import { startOrOpenThread } from "../../../lib/chat";
 import ReportButton from "../../../components/ReportButton";
 import VerifiedBadge from "../../../components/VerifiedBadge";
 import PortfolioViewer from "../../../components/PortfolioViewer";
+import SkillScores from "../../../components/SkillScores";
 import { getPages, storageUrl } from "../../../lib/portfolio";
 import { EducationList } from "../../../components/EducationManager";
 import { Icon, btnPrimary, btnGhost } from "../../../components/ProfileIcons";
@@ -24,6 +25,7 @@ export default function AgentPublicProfilePage() {
   const [firm, setFirm] = useState(null);
   const [portfolio, setPortfolio] = useState([]);
   const [ratings, setRatings] = useState([]);
+  const [skillScores, setSkillScores] = useState([]);
   const [user, setUser] = useState(undefined);
   const [starting, setStarting] = useState(false);
   const [viewing, setViewing] = useState(null);
@@ -57,6 +59,16 @@ export default function AgentPublicProfilePage() {
       .order("created_at", { ascending: false })
       .limit(20)
       .then(({ data }) => setRatings(data || []));
+
+    // Fetch skill scores for this expert
+    supabase
+      .rpc("get_experts_skill_scores", { expert_ids: [id] })
+      .then(({ data, error }) => {
+        if (!error && Array.isArray(data)) {
+          setSkillScores(data);
+        }
+      })
+      .catch(() => {});
   }, [id]);
 
   async function messageAgent() {
@@ -204,6 +216,16 @@ export default function AgentPublicProfilePage() {
                 <div className="text-[12px] text-inksoft mt-1">Completed projects</div>
               </div>
             </div>
+
+            {/* Skill Scores (Full Variant) directly below main rating */}
+            {skillScores.length > 0 && (
+              <div className="border-t border-line mt-6 pt-5 max-w-md">
+                <h3 className="text-[11.5px] uppercase font-mono tracking-wider text-inksoft mb-3">
+                  Skill Ratings
+                </h3>
+                <SkillScores scores={skillScores} variant="full" />
+              </div>
+            )}
 
             {/* Bio / Description */}
             {(firm?.description || agent.bio) && (

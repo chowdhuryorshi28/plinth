@@ -14,6 +14,7 @@ import {
   StatusBadge,
 } from "../../components/ui";
 import { budgetLabel, negotiableLabel } from "../../lib/format";
+import SkillScores from "../../components/SkillScores";
 
 function PinIcon() {
   return (
@@ -43,6 +44,7 @@ export default function DashboardPage() {
   const [myProjects, setMyProjects] = useState([]);
   const [portfolio, setPortfolio] = useState([]);
   const [myDeals, setMyDeals] = useState([]);
+  const [skillScores, setSkillScores] = useState([]);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => setUser(data.user || null));
@@ -75,6 +77,14 @@ export default function DashboardPage() {
       .eq("helper_id", user.id)
       .order("created_at", { ascending: false })
       .then(({ data }) => setMyDeals(data || []));
+
+    // Fetch skill scores for agent mode
+    supabase
+      .rpc("get_experts_skill_scores", { expert_ids: [user.id] })
+      .then(({ data: scData, error: scErr }) => {
+        if (!scErr && Array.isArray(scData)) setSkillScores(scData);
+      })
+      .catch(() => {});
   }, [user]);
 
   if (!user || !profile) {
@@ -160,6 +170,11 @@ export default function DashboardPage() {
                   </span>
                 )}
               </div>
+              {skillScores.length > 0 && (
+                <div className="mt-3 pt-3 border-t border-line">
+                  <SkillScores scores={skillScores} variant="compact" />
+                </div>
+              )}
             </div>
 
             <div className="border border-line rounded-[14px] bg-surface p-5 md:p-6 space-y-1">

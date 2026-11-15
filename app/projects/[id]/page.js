@@ -8,6 +8,7 @@ import { startOrOpenThread } from "../../../lib/chat";
 import { budgetLabel, negotiableLabel } from "../../../lib/format";
 import ReportButton from "../../../components/ReportButton";
 import VerifiedBadge from "../../../components/VerifiedBadge";
+import SkillScores from "../../../components/SkillScores";
 import { notifyAdmins } from "../../../lib/notifications";
 
 // Clean UI icons matching the Profile page conventions
@@ -1336,9 +1337,23 @@ function OffersList({ project, router, supabase, activeOffer, pinnedOfferId, onH
 // Agent profile preview card that renders flush on the left wide side when hovering an offer
 function AgentProfilePreviewCard({ offer, router, isPinned, onClose }) {
   const profile = offer?.profiles || {};
+  const [skillScores, setSkillScores] = useState([]);
+  const supabase = createClient();
   const rating = profile.rating_count
     ? (profile.rating_sum / profile.rating_count).toFixed(1)
     : null;
+
+  useEffect(() => {
+    if (!offer?.agent_id) return;
+    supabase
+      .rpc("get_experts_skill_scores", { expert_ids: [offer.agent_id] })
+      .then(({ data, error }) => {
+        if (!error && Array.isArray(data)) {
+          setSkillScores(data);
+        }
+      })
+      .catch(() => {});
+  }, [offer?.agent_id]);
 
   return (
     <section className="border border-line rounded-[14px] bg-surface p-6 shadow-sm transition-all animate-in fade-in duration-200 relative">
@@ -1424,6 +1439,15 @@ function AgentProfilePreviewCard({ offer, router, isPinned, onClose }) {
             <p className="text-[13.5px] text-inksoft leading-relaxed mt-4 line-clamp-3 break-words">
               {profile.bio}
             </p>
+          )}
+
+          {skillScores.length > 0 && (
+            <div className="mt-4 pt-4 border-t border-line">
+              <div className="text-[11px] font-mono uppercase tracking-wider text-inksoft mb-2">
+                Top Skills
+              </div>
+              <SkillScores scores={skillScores} variant="compact" />
+            </div>
           )}
 
           {offer.pitch && (

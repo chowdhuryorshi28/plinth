@@ -7,6 +7,7 @@ import { useOnline, useOnlineSet } from "../../../lib/presence";
 import { budgetLabel, negotiableLabel } from "../../../lib/format";
 import DealPanel from "../../../components/DealPanel";
 import ReportButton from "../../../components/ReportButton";
+import SkillScores from "../../../components/SkillScores";
 
 export default function ChatDetailPage() {
   const { threadId } = useParams();
@@ -22,6 +23,7 @@ export default function ChatDetailPage() {
   const [dealProjectTitle, setDealProjectTitle] = useState("");
   const [text, setText] = useState("");
   const [otherTyping, setOtherTyping] = useState(false);
+  const [otherSkillScores, setOtherSkillScores] = useState([]);
   const [ratingStars, setRatingStars] = useState(0);
   const [ratingComment, setRatingComment] = useState("");
   const [ratingSubmitted, setRatingSubmitted] = useState(false);
@@ -439,6 +441,18 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
   const otherIsOnline = useOnline(otherId);
   const onlineIds = useOnlineSet();
 
+  useEffect(() => {
+    if (!otherId) return;
+    supabase
+      .rpc("get_experts_skill_scores", { expert_ids: [otherId] })
+      .then(({ data, error }) => {
+        if (!error && Array.isArray(data)) {
+          setOtherSkillScores(data);
+        }
+      })
+      .catch(() => {});
+  }, [otherId]);
+
   return (
     <div className="chat-page-height overflow-hidden px-5 md:px-8 py-4 flex flex-col">
       <button onClick={() => router.push("/messages")} className="lg:hidden shrink-0 inline-flex items-center gap-2 text-[13.5px] text-inksoft hover:text-ink mb-4">
@@ -754,6 +768,16 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
                   {otherProfile.skills.map((s) => (
                     <span key={s} className="text-[11px] text-inksoft bg-paperdim px-2 py-0.5 rounded-[3px] border border-line">{s}</span>
                   ))}
+                </div>
+              )}
+
+              {/* Skill Scores (Compact) */}
+              {otherSkillScores.length > 0 && (
+                <div className="mt-4 pt-4 border-t border-line text-left">
+                  <div className="text-[10.5px] uppercase font-mono tracking-wider text-inksoft mb-2">
+                    Top Skills
+                  </div>
+                  <SkillScores scores={otherSkillScores} variant="compact" />
                 </div>
               )}
 
