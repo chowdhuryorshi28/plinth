@@ -5,15 +5,16 @@ import { createClient } from "../../lib/supabase/client";
 import {
   Avatar,
   initials,
-  IconSearch,
   IconStar,
-  IconCheck,
   IconShieldCheck,
   SKILL_OPTIONS,
 } from "../../components/ui";
 import VerifiedBadge from "../../components/VerifiedBadge";
 import PortfolioViewer from "../../components/PortfolioViewer";
-import { getPages, storageUrl } from "../../lib/portfolio";
+import SearchSuggest from "../../components/SearchSuggest";
+import SkillScores from "../../components/SkillScores";
+import { BD_DISTRICTS } from "../../lib/districts";
+import { PORTFOLIO_CATEGORIES, getPages, storageUrl } from "../../lib/portfolio";
 
 function PinIcon({ className = "shrink-0" }) {
   return (
@@ -41,13 +42,22 @@ export default function ExpertsDirectoryPage() {
   const supabase = createClient();
   const [experts, setExperts] = useState([]);
   const [portfoliosMap, setPortfoliosMap] = useState({});
+  const [portfolioCatsMap, setPortfolioCatsMap] = useState({});
   const [skillScoresMap, setSkillScoresMap] = useState({});
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [page, setPage] = useState(0);
+
+  // Filters & sorting
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
+  const [districtFilter, setDistrictFilter] = useState("");
+  const [minRating, setMinRating] = useState(0);
+  const [portfolioCategory, setPortfolioCategory] = useState("");
+  const [availabilityOnly, setAvailabilityOnly] = useState(false);
+  const [sortBy, setSortBy] = useState("best_match");
+
   const [viewingPortfolio, setViewingPortfolio] = useState(null);
 
   // Load a page of experts plus batched portfolios and skill scores
@@ -86,14 +96,17 @@ export default function ExpertsDirectoryPage() {
         .in("profile_id", expertIds)
         .order("created_at", { ascending: false });
 
-      // Determine best portfolio per expert:
-      // 1. Explicitly featured (profile.featured_portfolio_id)
-      // 2. Fallback: newest portfolio with the most pages
+      // Determine best portfolio and categories per expert
       const bestPortfolioByProfile = {};
       const itemsByProfile = {};
+      const catsByProfile = {};
+
       (portfoliosData || []).forEach((item) => {
         if (!itemsByProfile[item.profile_id]) itemsByProfile[item.profile_id] = [];
         itemsByProfile[item.profile_id].push(item);
+
+        if (!catsByProfile[item.profile_id]) catsByProfile[item.profile_id] = new Set();
+        if (item.category) catsByProfile[item.profile_id].add(item.category);
       });
 
       newProfiles.forEach((p) => {
@@ -130,10 +143,11 @@ export default function ExpertsDirectoryPage() {
           });
         }
       } catch (e) {
-        // Table or RPC may not exist yet in Phase 1; fallback gracefully
+        // Table or RPC may not exist yet; fallback gracefully
       }
 
       setPortfoliosMap((prev) => ({ ...prev, ...bestPortfolioByProfile }));
+      setPortfolioCatsMap((prev) => ({ ...prev, ...catsByProfile }));
       setSkillScoresMap((prev) => ({ ...prev, ...scoresByProfile }));
 
       setExperts((prev) => (isInitial ? newProfiles : [...prev, ...newProfiles]));
@@ -155,15 +169,68 @@ export default function ExpertsDirectoryPage() {
     fetchExpertsBatch(page + 1, false);
   }
 
-  // Filter in memory for query and skill category
+  // Check if any filter is active
+  const hasActiveFilters = Boolean(
+    query.trim() ||
+    category !== "All" ||
+    districtFilter ||
+    minRating > 0 ||
+    portfolioCategory ||
+    availabilityOnly ||
+    sortBy !== "best_match"
+  );
+
+  function resetFilters() {
+    setQuery("");
+    setCategory("All");
+    setDistrictFilter("");
+    setMinRating(0);
+    setPortfolioCategory("");
+    setAvailabilityOnly(false);
+    setSortBy("best_match");
+  }
+
+  // Filter and rank in memory
   const filtered = useMemo(() => {
-    return experts.filter((item) => {
+    // 1. Filtering
+    const matches = experts.filter((item) => {
+      // Skill filter
       if (category !== "All") {
-        const hasSkill = (item.skills || []).some(
-          (s) => s.toLowerCase() === category.toLowerCase()
+        const catLower = category.toLowerCase();
+        const hasSkillInList = (item.skills || []).some(
+          (s) => s.toLowerCase() === catLower
         );
-        if (!hasSkill) return false;
+        const hasSkillScore = (skillScoresMap[item.id] || []).some(
+          (s) => s.skill.toLowerCase() === catLower
+        );
+        if (!hasSkillInList && !hasSkillScore) return false;
       }
+
+      // District filter
+      if (districtFilter) {
+        if (!item.district || item.district.toLowerCase() !== districtFilter.toLowerCase()) {
+          return false;
+        }
+      }
+
+      // Availability filter
+      if (availabilityOnly) {
+        if (!item.available_for_work) return false;
+      }
+
+      // Minimum rating filter
+      if (minRating > 0) {
+        const avg = item.rating_count > 0 ? item.rating_sum / item.rating_count : 0;
+        if (avg < minRating || item.rating_count === 0) return false;
+      }
+
+      // Has portfolio in category
+      if (portfolioCategory) {
+        const cats = portfolioCatsMap[item.id];
+        if (!cats || !cats.has(portfolioCategory)) return false;
+      }
+
+      // Text query match
       if (query.trim()) {
         const q = query.toLowerCase();
         const nameMatch = (item.display_name || "").toLowerCase().includes(q);
@@ -171,11 +238,80 @@ export default function ExpertsDirectoryPage() {
         const distMatch = (item.district || "").toLowerCase().includes(q);
         const bioMatch = (item.bio || "").toLowerCase().includes(q);
         const skillMatch = (item.skills || []).some((s) => s.toLowerCase().includes(q));
-        if (!nameMatch && !specMatch && !distMatch && !bioMatch && !skillMatch) return false;
+        const portfolio = portfoliosMap[item.id];
+        const portTitleMatch = (portfolio?.title || "").toLowerCase().includes(q);
+        const portCatMatch = (portfolio?.category || "").toLowerCase().includes(q);
+
+        if (!nameMatch && !specMatch && !distMatch && !bioMatch && !skillMatch && !portTitleMatch && !portCatMatch) {
+          return false;
+        }
       }
+
       return true;
     });
-  }, [experts, query, category]);
+
+    // 2. Ranking / Sorting
+    function blendScore(item) {
+      const avgRating = item.rating_count > 0 ? item.rating_sum / item.rating_count : 0;
+      const ratingPts = avgRating * Math.min(item.rating_count || 0, 5) * 4;
+      const completedPts = Math.min(item.completed_count || 0, 10) * 8;
+      let completeness = 0;
+      if (item.avatar_url) completeness += 10;
+      if (item.bio && item.bio.length > 20) completeness += 15;
+      if (item.specialty) completeness += 10;
+      if (item.district) completeness += 10;
+      if (item.skills && item.skills.length > 0) completeness += 15;
+      if (portfoliosMap[item.id]) completeness += 25;
+      if (item.verification_status === "verified") completeness += 20;
+      if (item.email_verified) completeness += 10;
+      if (item.available_for_work) completeness += 10;
+      return ratingPts + completedPts + completeness;
+    }
+
+    // Helper to get specific skill score
+    function getExpertSkillScore(expertId, skillName) {
+      const list = skillScoresMap[expertId] || [];
+      const match = list.find((s) => s.skill.toLowerCase() === skillName.toLowerCase());
+      return match ? { avg: parseFloat(match.avg_score), count: match.ratings_count } : null;
+    }
+
+    return [...matches].sort((a, b) => {
+      // Rule: with a skill filter on, rank by that skill's score
+      if (category !== "All") {
+        const scA = getExpertSkillScore(a.id, category);
+        const scB = getExpertSkillScore(b.id, category);
+
+        if (scA && scB) {
+          if (scB.avg !== scA.avg) return scB.avg - scA.avg;
+          return scB.count - scA.count;
+        }
+        if (scA && !scB) return -1; // rated expert first
+        if (!scA && scB) return 1;
+        // Neither has ratings for this skill: fallback to blend
+        return blendScore(b) - blendScore(a);
+      }
+
+      // Explicit sort criteria
+      if (sortBy === "rating") {
+        const rA = a.rating_count > 0 ? a.rating_sum / a.rating_count : 0;
+        const rB = b.rating_count > 0 ? b.rating_sum / b.rating_count : 0;
+        if (rB !== rA) return rB - rA;
+        return (b.rating_count || 0) - (a.rating_count || 0);
+      }
+
+      if (sortBy === "most_completed") {
+        return (b.completed_count || 0) - (a.completed_count || 0);
+      }
+
+      if (sortBy === "newest") {
+        return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+      }
+
+      // Default: best match (blend of rating, profile completeness, recent activity)
+      // Experts with no ratings still appear cleanly
+      return blendScore(b) - blendScore(a);
+    });
+  }, [experts, query, category, districtFilter, minRating, portfolioCategory, availabilityOnly, sortBy, skillScoresMap, portfoliosMap, portfolioCatsMap]);
 
   return (
     <div className="max-w-6xl mx-auto px-5 md:px-8 py-8 space-y-8">
@@ -189,33 +325,26 @@ export default function ExpertsDirectoryPage() {
         </p>
       </div>
 
-      {/* Search and Category Filters */}
+      {/* Search and Filters Section */}
       <div className="space-y-4">
-        <div className="relative max-w-md">
-          <IconSearch
-            size={16}
-            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-inksoft"
-          />
-          <input
-            type="text"
-            placeholder="Search by name, software, skill or district…"
+        {/* SearchSuggest Bar */}
+        <div className="max-w-2xl">
+          <SearchSuggest
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="w-full h-11 pl-10 pr-9 rounded-[8px] border border-line text-[13.5px] text-ink placeholder-inksoft/60 bg-surface focus:outline-none focus:border-accent transition-colors"
+            onChange={setQuery}
+            categories={PORTFOLIO_CATEGORIES}
+            software={SKILL_OPTIONS}
+            onPickCategory={(cat) => {
+              if (PORTFOLIO_CATEGORIES.includes(cat)) {
+                setPortfolioCategory(cat);
+              } else {
+                setCategory(cat);
+              }
+            }}
           />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery("")}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-inksoft hover:text-ink text-[12px] p-1"
-              aria-label="Clear search"
-            >
-              ✕
-            </button>
-          )}
         </div>
 
-        {/* Skill Category Pills */}
+        {/* Skill Category Filter Pills */}
         <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none items-center">
           <span className="text-[12px] text-inksoft font-medium uppercase tracking-wider shrink-0 mr-1 hidden sm:inline">
             Skill:
@@ -225,7 +354,7 @@ export default function ExpertsDirectoryPage() {
               key={opt}
               type="button"
               onClick={() => setCategory(opt)}
-              className={`shrink-0 text-[12.5px] font-medium px-3 py-1 rounded-[8px] border transition-all ${
+              className={`shrink-0 text-[12.5px] font-medium px-3 py-1.5 rounded-[8px] border transition-all min-h-[38px] ${
                 category === opt
                   ? "bg-ink text-paper border-ink shadow-sm"
                   : "border-line text-inksoft hover:text-ink bg-surface hover:border-ink/40"
@@ -234,6 +363,123 @@ export default function ExpertsDirectoryPage() {
               {opt}
             </button>
           ))}
+        </div>
+
+        {/* Filter & Sort Controls Grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 pt-1">
+          {/* District Filter */}
+          <div>
+            <label htmlFor="district-select" className="block text-[11px] uppercase tracking-wider text-inksoft font-medium mb-1">
+              District
+            </label>
+            <select
+              id="district-select"
+              value={districtFilter}
+              onChange={(e) => setDistrictFilter(e.target.value)}
+              className="w-full h-11 px-3 rounded-[8px] border border-line text-[13px] text-ink bg-surface focus:outline-none focus:border-accent transition-colors"
+            >
+              <option value="">All Districts</option>
+              {BD_DISTRICTS.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Portfolio Category Filter */}
+          <div>
+            <label htmlFor="portfolio-cat-select" className="block text-[11px] uppercase tracking-wider text-inksoft font-medium mb-1">
+              Portfolio
+            </label>
+            <select
+              id="portfolio-cat-select"
+              value={portfolioCategory}
+              onChange={(e) => setPortfolioCategory(e.target.value)}
+              className="w-full h-11 px-3 rounded-[8px] border border-line text-[13px] text-ink bg-surface focus:outline-none focus:border-accent transition-colors"
+            >
+              <option value="">Any Portfolio</option>
+              {PORTFOLIO_CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Min Rating Filter */}
+          <div>
+            <label htmlFor="min-rating-select" className="block text-[11px] uppercase tracking-wider text-inksoft font-medium mb-1">
+              Min Rating
+            </label>
+            <select
+              id="min-rating-select"
+              value={minRating}
+              onChange={(e) => setMinRating(parseFloat(e.target.value))}
+              className="w-full h-11 px-3 rounded-[8px] border border-line text-[13px] text-ink bg-surface focus:outline-none focus:border-accent transition-colors"
+            >
+              <option value="0">Any Rating</option>
+              <option value="4.5">4.5+ Stars</option>
+              <option value="4.0">4.0+ Stars</option>
+              <option value="3.0">3.0+ Stars</option>
+            </select>
+          </div>
+
+          {/* Sort By */}
+          <div>
+            <label htmlFor="sort-select" className="block text-[11px] uppercase tracking-wider text-inksoft font-medium mb-1">
+              Sort By
+            </label>
+            <select
+              id="sort-select"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="w-full h-11 px-3 rounded-[8px] border border-line text-[13px] text-ink bg-surface focus:outline-none focus:border-accent transition-colors"
+            >
+              <option value="best_match">Best Match</option>
+              <option value="rating">Highest Rating</option>
+              <option value="most_completed">Most Completed</option>
+              <option value="newest">Newest</option>
+            </select>
+          </div>
+
+          {/* Availability Toggle */}
+          <div className="flex flex-col justify-end col-span-2 sm:col-span-1">
+            <button
+              type="button"
+              onClick={() => setAvailabilityOnly(!availabilityOnly)}
+              className={`w-full h-11 px-3 rounded-[8px] border text-[13px] font-medium flex items-center justify-center gap-2 transition-all ${
+                availabilityOnly
+                  ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-500"
+                  : "border-line bg-surface text-inksoft hover:text-ink hover:border-ink/40"
+              }`}
+            >
+              <span className={`w-2 h-2 rounded-full ${availabilityOnly ? "bg-emerald-500" : "bg-inksoft/40"}`} />
+              <span>Available now</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Status & Reset Bar */}
+        <div className="flex items-center justify-between text-[12.5px] text-inksoft pt-1">
+          <span>
+            Showing <strong className="text-ink font-mono">{filtered.length}</strong> {filtered.length === 1 ? "expert" : "experts"}
+            {category !== "All" && (
+              <span className="ml-1 text-accent">
+                &bull; ranked by <strong className="font-semibold">{category}</strong> score
+              </span>
+            )}
+          </span>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="text-accent hover:underline font-medium min-h-[44px] flex items-center"
+            >
+              Reset all filters
+            </button>
+          )}
         </div>
       </div>
 
@@ -268,13 +514,10 @@ export default function ExpertsDirectoryPage() {
           <p className="text-[13.5px] max-w-sm mx-auto">
             Try adjusting your search keywords or switching filters to view more profiles.
           </p>
-          {(query || category !== "All") && (
+          {hasActiveFilters && (
             <button
               type="button"
-              onClick={() => {
-                setQuery("");
-                setCategory("All");
-              }}
+              onClick={resetFilters}
               className="text-[13px] text-accent hover:underline font-medium inline-block pt-1"
             >
               Reset all filters
@@ -288,7 +531,7 @@ export default function ExpertsDirectoryPage() {
             const portfolioPages = portfolio ? getPages(portfolio) : [];
             const coverThumb = portfolioPages[0] ? storageUrl(supabase, portfolioPages[0].thumb) : "";
             const rating = item.rating_count ? (item.rating_sum / item.rating_count).toFixed(1) : null;
-            const topScores = (skillScoresMap[item.id] || []).slice(0, 3);
+            const expertScores = skillScoresMap[item.id] || [];
 
             return (
               <div
@@ -342,6 +585,12 @@ export default function ExpertsDirectoryPage() {
                           {item.verification_status === "verified" && (
                             <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold px-2 py-0.5 rounded-full border border-emerald-500/30 text-emerald-500 bg-emerald-500/10">
                               <IconShieldCheck size={11} /> Verified
+                            </span>
+                          )}
+                          {item.available_for_work && (
+                            <span className="inline-flex items-center gap-1 text-[10.5px] font-medium px-2 py-0.5 rounded-full border border-emerald-500/30 text-emerald-500 bg-emerald-500/10">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                              Available
                             </span>
                           )}
                         </div>
@@ -412,19 +661,9 @@ export default function ExpertsDirectoryPage() {
                       </span>
                     </div>
 
-                    {/* Top 3 Skill Scores (compact preview if available) */}
-                    {topScores.length > 0 && (
-                      <div className="flex items-center gap-2 flex-wrap">
-                        {topScores.map((sc) => (
-                          <span
-                            key={sc.skill}
-                            className="inline-flex items-center gap-1 text-[11px] font-mono bg-paperdim border border-line px-2 py-0.5 rounded-[4px] text-ink"
-                          >
-                            <span className="text-inksoft">{sc.skill}</span>
-                            <span className="font-bold text-accent">{sc.avg_score}</span>
-                          </span>
-                        ))}
-                      </div>
+                    {/* Top 3 Skill Scores (using SkillScores component) */}
+                    {expertScores.length > 0 && (
+                      <SkillScores scores={expertScores} variant="compact" />
                     )}
                   </div>
                 </div>
@@ -448,25 +687,23 @@ export default function ExpertsDirectoryPage() {
                         <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-black/70 text-white text-[10.5px] font-mono">
                           {portfolioPages.length} {portfolioPages.length === 1 ? "page" : "pages"}
                         </span>
-                        <span className="absolute inset-0 flex items-center justify-center bg-black/0 group-hover:bg-black/35 transition-colors text-white text-[12.5px] font-medium opacity-0 group-hover:opacity-100">
-                          View portfolio
-                        </span>
                       </div>
-                      <div className="p-3 bg-surface">
+                      <div className="p-3">
                         <div className="font-display font-bold text-[13.5px] text-ink truncate group-hover:text-accent transition-colors">
-                          {portfolio.title || "Portfolio Piece"}
+                          {portfolio.title || "Portfolio"}
                         </div>
-                        {portfolio.category && (
-                          <div className="text-[11.5px] text-inksoft mt-0.5 truncate">
-                            {portfolio.category}
-                          </div>
-                        )}
+                        <div className="flex items-center justify-between text-[11.5px] text-inksoft mt-1">
+                          <span className="truncate">{portfolio.category || "Design"}</span>
+                          <span className="text-accent font-medium text-[11px] shrink-0 ml-2">
+                            View pages →
+                          </span>
+                        </div>
                       </div>
                     </button>
                   </div>
                 ) : (
-                  <div className="hidden md:flex w-72 shrink-0 items-center justify-center border border-dashed border-line rounded-[10px] p-6 text-center text-[12.5px] text-inksoft bg-paperdim/20">
-                    No portfolio pieces yet
+                  <div className="hidden md:flex w-72 shrink-0 items-center justify-center border border-dashed border-line rounded-[10px] bg-paperdim/30 p-6 text-center text-inksoft self-stretch">
+                    <span className="text-[12px]">No portfolio uploaded yet</span>
                   </div>
                 )}
               </div>
@@ -475,14 +712,14 @@ export default function ExpertsDirectoryPage() {
         </div>
       )}
 
-      {/* Pagination: Load More button */}
-      {!loading && hasMore && (
+      {/* Pagination: Load More */}
+      {!loading && hasMore && filtered.length >= PAGE_SIZE && (
         <div className="text-center pt-4">
           <button
             type="button"
             onClick={loadMore}
             disabled={loadingMore}
-            className="btn-press border border-line hover:border-accent text-ink hover:text-accent text-[13.5px] font-medium px-6 py-2.5 rounded-[8px] bg-surface transition-colors disabled:opacity-50"
+            className="btn-press border border-line hover:border-accent text-ink hover:text-accent text-[13.5px] font-medium px-6 py-2.5 rounded-[8px] bg-surface transition-colors disabled:opacity-50 min-h-[44px]"
           >
             {loadingMore ? "Loading more experts…" : "Load more"}
           </button>
