@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "../../../lib/supabase/client";
-import { Avatar, Pill, initials, StatusBadge, IconShieldCheck, IconStar } from "../../../components/ui";
+import { Avatar, Pill, initials, StatusBadge, IconShieldCheck, IconStar, money } from "../../../components/ui";
 import { startOrOpenThread } from "../../../lib/chat";
 import { budgetLabel, negotiableLabel } from "../../../lib/format";
 import ReportButton from "../../../components/ReportButton";
