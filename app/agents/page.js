@@ -13,30 +13,9 @@ import VerifiedBadge from "../../components/VerifiedBadge";
 import PortfolioViewer from "../../components/PortfolioViewer";
 import SearchSuggest from "../../components/SearchSuggest";
 import SkillScores from "../../components/SkillScores";
-import { BD_DISTRICTS } from "../../lib/districts";
 import { PORTFOLIO_CATEGORIES, getPages, storageUrl } from "../../lib/portfolio";
 
-function PinIcon({ className = "shrink-0" }) {
-  return (
-    <svg
-      width="12"
-      height="12"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={className}
-    >
-      <path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0z" />
-      <circle cx="12" cy="10" r="3" />
-    </svg>
-  );
-}
-
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 50;
 
 export default function ExpertsDirectoryPage() {
   const supabase = createClient();
@@ -52,7 +31,6 @@ export default function ExpertsDirectoryPage() {
   // Filters & sorting
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
-  const [districtFilter, setDistrictFilter] = useState("");
   const [minRating, setMinRating] = useState(0);
   const [portfolioCategory, setPortfolioCategory] = useState("");
   const [availabilityOnly, setAvailabilityOnly] = useState(false);
@@ -69,10 +47,10 @@ export default function ExpertsDirectoryPage() {
       const from = pageIndex * PAGE_SIZE;
       const to = from + PAGE_SIZE - 1;
 
-      // Query 1: Fetch profiles (all accounts visible)
+      // Query 1: Fetch profiles (all accounts visible, even without ratings or portfolios)
       const { data: profilesData, error: profilesErr } = await supabase
         .from("profiles")
-        .select("id, display_name, avatar_url, specialty, district, bio, skills, rating_sum, rating_count, completed_count, verification_status, email_verified, featured_portfolio_id, created_at, available_for_work")
+        .select("id, display_name, avatar_url, specialty, bio, skills, rating_sum, rating_count, completed_count, verification_status, email_verified, featured_portfolio_id, created_at, available_for_work")
         .order("rating_sum", { ascending: false, nullsFirst: false })
         .range(from, to);
 
@@ -130,7 +108,7 @@ export default function ExpertsDirectoryPage() {
         bestPortfolioByProfile[p.id] = sorted[0];
       });
 
-      // Query 3: Batch skill scores (if function or view exists, else fallback gracefully)
+      // Query 3: Batch skill scores (if function exists, else fallback gracefully)
       let scoresByProfile = {};
       try {
         const { data: scoresData, error: scoresErr } = await supabase
@@ -172,7 +150,6 @@ export default function ExpertsDirectoryPage() {
   const hasActiveFilters = Boolean(
     query.trim() ||
     category !== "All" ||
-    districtFilter ||
     minRating > 0 ||
     portfolioCategory ||
     availabilityOnly ||
@@ -182,7 +159,6 @@ export default function ExpertsDirectoryPage() {
   function resetFilters() {
     setQuery("");
     setCategory("All");
-    setDistrictFilter("");
     setMinRating(0);
     setPortfolioCategory("");
     setAvailabilityOnly(false);
@@ -203,13 +179,6 @@ export default function ExpertsDirectoryPage() {
           (s) => s.skill.toLowerCase() === catLower
         );
         if (!hasSkillInList && !hasSkillScore) return false;
-      }
-
-      // District filter
-      if (districtFilter) {
-        if (!item.district || item.district.toLowerCase() !== districtFilter.toLowerCase()) {
-          return false;
-        }
       }
 
       // Availability filter
@@ -234,14 +203,13 @@ export default function ExpertsDirectoryPage() {
         const q = query.toLowerCase();
         const nameMatch = (item.display_name || "").toLowerCase().includes(q);
         const specMatch = (item.specialty || "").toLowerCase().includes(q);
-        const distMatch = (item.district || "").toLowerCase().includes(q);
         const bioMatch = (item.bio || "").toLowerCase().includes(q);
         const skillMatch = (item.skills || []).some((s) => s.toLowerCase().includes(q));
         const portfolio = portfoliosMap[item.id];
         const portTitleMatch = (portfolio?.title || "").toLowerCase().includes(q);
         const portCatMatch = (portfolio?.category || "").toLowerCase().includes(q);
 
-        if (!nameMatch && !specMatch && !distMatch && !bioMatch && !skillMatch && !portTitleMatch && !portCatMatch) {
+        if (!nameMatch && !specMatch && !bioMatch && !skillMatch && !portTitleMatch && !portCatMatch) {
           return false;
         }
       }
@@ -258,7 +226,6 @@ export default function ExpertsDirectoryPage() {
       if (item.avatar_url) completeness += 10;
       if (item.bio && item.bio.length > 20) completeness += 15;
       if (item.specialty) completeness += 10;
-      if (item.district) completeness += 10;
       if (item.skills && item.skills.length > 0) completeness += 15;
       if (portfoliosMap[item.id]) completeness += 25;
       if (item.verification_status === "verified") completeness += 20;
@@ -307,10 +274,10 @@ export default function ExpertsDirectoryPage() {
       }
 
       // Default: best match (blend of rating, profile completeness, recent activity)
-      // Experts with no ratings still appear cleanly
+      // Experts with no ratings or portfolios still appear cleanly
       return blendScore(b) - blendScore(a);
     });
-  }, [experts, query, category, districtFilter, minRating, portfolioCategory, availabilityOnly, sortBy, skillScoresMap, portfoliosMap, portfolioCatsMap]);
+  }, [experts, query, category, minRating, portfolioCategory, availabilityOnly, sortBy, skillScoresMap, portfoliosMap, portfolioCatsMap]);
 
   return (
     <div className="max-w-6xl mx-auto px-5 md:px-8 py-8 space-y-8">
@@ -364,28 +331,8 @@ export default function ExpertsDirectoryPage() {
           ))}
         </div>
 
-        {/* Filter & Sort Controls Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 pt-1">
-          {/* District Filter */}
-          <div>
-            <label htmlFor="district-select" className="block text-[11px] uppercase tracking-wider text-inksoft font-medium mb-1">
-              District
-            </label>
-            <select
-              id="district-select"
-              value={districtFilter}
-              onChange={(e) => setDistrictFilter(e.target.value)}
-              className="w-full h-11 px-3 rounded-[8px] border border-line text-[13px] text-ink bg-surface focus:outline-none focus:border-accent transition-colors"
-            >
-              <option value="">All Districts</option>
-              {BD_DISTRICTS.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-          </div>
-
+        {/* Filter & Sort Controls */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
           {/* Portfolio Category Filter */}
           <div>
             <label htmlFor="portfolio-cat-select" className="block text-[11px] uppercase tracking-wider text-inksoft font-medium mb-1">
@@ -443,7 +390,7 @@ export default function ExpertsDirectoryPage() {
           </div>
 
           {/* Availability Toggle */}
-          <div className="flex flex-col justify-end col-span-2 sm:col-span-1">
+          <div className="flex flex-col justify-end">
             <button
               type="button"
               onClick={() => setAvailabilityOnly(!availabilityOnly)}
@@ -600,14 +547,6 @@ export default function ExpertsDirectoryPage() {
                             {item.specialty}
                           </p>
                         )}
-
-                        {/* District */}
-                        {item.district && (
-                          <div className="inline-flex items-center gap-1 text-[12px] text-inksoft mt-1">
-                            <PinIcon />
-                            <span>{item.district}</span>
-                          </div>
-                        )}
                       </div>
                     </div>
 
@@ -701,8 +640,8 @@ export default function ExpertsDirectoryPage() {
                     </button>
                   </div>
                 ) : (
-                  <div className="hidden md:flex w-72 shrink-0 items-center justify-center border border-dashed border-line rounded-[10px] bg-paperdim/30 p-6 text-center text-inksoft self-stretch">
-                    <span className="text-[12px]">No portfolio uploaded yet</span>
+                  <div className="hidden md:flex w-72 shrink-0 items-center justify-center border border-dashed border-line rounded-[10px] bg-paperdim/20 p-6 text-center text-inksoft self-stretch">
+                    <span className="text-[12px] text-inksoft/70">No portfolio uploaded yet</span>
                   </div>
                 )}
               </div>
@@ -712,7 +651,7 @@ export default function ExpertsDirectoryPage() {
       )}
 
       {/* Pagination: Load More */}
-      {!loading && hasMore && filtered.length >= PAGE_SIZE && (
+      {!loading && hasMore && (
         <div className="text-center pt-4">
           <button
             type="button"
