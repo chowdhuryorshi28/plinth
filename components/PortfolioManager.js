@@ -41,6 +41,7 @@ const emptyDraft = () => ({
 
 export default function PortfolioManager({ supabase, userId, onChange, ownerName = "" }) {
   const [items, setItems] = useState([]);
+  const [featuredId, setFeaturedId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState("");
@@ -50,12 +51,29 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
   const originalPaths = useRef([]);
 
   async function load() {
-    const { data } = await supabase.from("portfolio_items").select("*").eq("profile_id", userId)
-      .order("created_at", { ascending: false });
-    const list = data || [];
+    const [{ data: portfolioData }, { data: profileData }] = await Promise.all([
+      supabase.from("portfolio_items").select("*").eq("profile_id", userId).order("created_at", { ascending: false }),
+      supabase.from("profiles").select("featured_portfolio_id").eq("id", userId).maybeSingle(),
+    ]);
+    const list = portfolioData || [];
     setItems(list);
+    setFeaturedId(profileData?.featured_portfolio_id || null);
     setLoading(false);
     if (onChange) onChange(list.filter((it) => getPages(it).length > 0).length);
+  }
+
+  async function toggleFeatured(itemId) {
+    const nextFeatured = featuredId === itemId ? null : itemId;
+    const { error: updateErr } = await supabase
+      .from("profiles")
+      .update({ featured_portfolio_id: nextFeatured })
+      .eq("id", userId);
+    if (updateErr) {
+      setError(updateErr.message);
+    } else {
+      setFeaturedId(nextFeatured);
+      setNotice(nextFeatured ? "Featured portfolio updated." : "Featured portfolio cleared.");
+    }
   }
 
   useEffect(() => { load(); }, [userId]);
@@ -347,28 +365,48 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
           {items.map((item) => {
             const pages = getPages(item);
             const cover = pages[0] ? storageUrl(supabase, pages[0].thumb) : "";
+            const isFeatured = featuredId === item.id;
             return (
-              <div key={item.id} className="border border-line rounded-[12px] bg-paper overflow-hidden">
+              <div key={item.id} className={`border rounded-[12px] bg-paper overflow-hidden ${isFeatured ? "border-accent ring-1 ring-accent" : "border-line"}`}>
                 <button type="button" onClick={() => setViewing(item)} className="block w-full text-left" aria-label={"View " + item.title}>
                   <div className="relative aspect-[420/297] bg-paperdim">
                     {cover && <img src={cover} alt={item.title} loading="lazy" className="w-full h-full object-cover" />}
                     <span className="absolute bottom-2 right-2 px-2.5 py-1 rounded-full bg-black/65 text-white text-[11px] font-mono">
                       {pages.length} {pages.length === 1 ? "page" : "pages"}
                     </span>
+                    {isFeatured && (
+                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded-[4px] bg-accent text-white text-[11px] font-medium tracking-wide">
+                        Featured
+                      </span>
+                    )}
                   </div>
                 </button>
                 <div className="p-4">
                   <h3 className="font-display font-bold text-[15px] text-ink break-words">{item.title}</h3>
                   {item.category && <p className="text-[12.5px] text-inksoft mt-0.5">{item.category}</p>}
-                  <div className="flex items-center gap-4 mt-4 pt-3 border-t border-line">
-                    <button type="button" onClick={() => setViewing(item)} className={btnText + " !text-accent hover:!text-ink"}>
-                      <Icon name="eye" size={15} /> View
-                    </button>
-                    <button type="button" onClick={() => startEdit(item)} disabled={!!draft} className={btnText}>
-                      <Icon name="pencil" size={15} /> Edit
-                    </button>
-                    <button type="button" onClick={() => remove(item)} disabled={!!draft} className={btnText + " hover:!text-red-500"}>
-                      <Icon name="trash" size={15} /> Delete
+                  <div className="flex items-center justify-between gap-2 mt-4 pt-3 border-t border-line flex-wrap">
+                    <div className="flex items-center gap-3">
+                      <button type="button" onClick={() => setViewing(item)} className={btnText + " !text-accent hover:!text-ink"}>
+                        <Icon name="eye" size={15} /> View
+                      </button>
+                      <button type="button" onClick={() => startEdit(item)} disabled={!!draft} className={btnText}>
+                        <Icon name="pencil" size={15} /> Edit
+                      </button>
+                      <button type="button" onClick={() => remove(item)} disabled={!!draft} className={btnText + " hover:!text-red-500"}>
+                        <Icon name="trash" size={15} /> Delete
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => toggleFeatured(item.id)}
+                      disabled={!!draft}
+                      className={`text-[12px] font-medium px-2.5 py-1 rounded-[4px] transition-colors border ${
+                        isFeatured
+                          ? "bg-accent/10 border-accent text-accent hover:bg-accent/20"
+                          : "border-line text-inksoft hover:text-ink hover:border-ink"
+                      }`}
+                    >
+                      {isFeatured ? "Featured" : "Feature this"}
                     </button>
                   </div>
                 </div>
