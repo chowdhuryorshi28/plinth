@@ -29,7 +29,7 @@ export default function SkillScores({
       <div className={`flex items-center gap-1.5 flex-wrap ${className}`}>
         {topThree.map((item) => {
           const scoreNum = Number(item.avg_score || item.score || 0);
-          const countNum = Number(item.rating_count || item.count || 0);
+          const countNum = Number(item.rating_count ?? item.ratings_count ?? item.count ?? 0);
           const scoreText = countNum > 0 ? scoreNum.toFixed(1) : "New";
           return (
             <span
@@ -54,7 +54,7 @@ export default function SkillScores({
     <div className={`space-y-2.5 ${className}`}>
       {scores.map((item) => {
         const scoreNum = Number(item.avg_score || item.score || 0);
-        const countNum = Number(item.rating_count || item.count || 0);
+        const countNum = Number(item.rating_count ?? item.ratings_count ?? item.count ?? 0);
         const pct = Math.max(0, Math.min(100, (scoreNum / 5) * 100));
         const scoreLabel = countNum > 0 ? scoreNum.toFixed(1) : "New";
 

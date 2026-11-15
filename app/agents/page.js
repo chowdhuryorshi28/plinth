@@ -272,7 +272,7 @@ export default function ExpertsDirectoryPage() {
     function getExpertSkillScore(expertId, skillName) {
       const list = skillScoresMap[expertId] || [];
       const match = list.find((s) => s.skill.toLowerCase() === skillName.toLowerCase());
-      return match ? { avg: parseFloat(match.avg_score), count: match.ratings_count } : null;
+      return match ? { avg: parseFloat(match.avg_score), count: match.rating_count ?? match.ratings_count ?? 0 } : null;
     }
 
     return [...matches].sort((a, b) => {

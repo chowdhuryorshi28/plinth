@@ -70,7 +70,11 @@ create policy "Rating skills are viewable by everyone"
 
 -- 4. Aggregates View: expert_skill_scores
 -- Matches existing ratings table logic: excludes hidden or removed ratings (hidden = false or null)
-create or replace view expert_skill_scores as
+-- Note: Must drop first with cascade if modifying column definitions of an existing view in Postgres
+drop function if exists get_experts_skill_scores(uuid[]);
+drop view if exists expert_skill_scores cascade;
+
+create view expert_skill_scores as
 select
   r.ratee_id as expert_id,
   rs.skill,
