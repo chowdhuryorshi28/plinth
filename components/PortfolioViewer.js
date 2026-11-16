@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getPages, storageUrl } from "../lib/portfolio";
 
-export default function PortfolioViewer({ item, owner, supabase, onClose }) {
+export default function PortfolioViewer({ item, owner, supabase, onClose, voteButton }) {
   const pages = getPages(item);
   const [current, setCurrent] = useState(0);
   const [zoomed, setZoomed] = useState({});
@@ -61,6 +61,7 @@ export default function PortfolioViewer({ item, owner, supabase, onClose }) {
           {owner?.name && <span className="hidden sm:inline text-white/50 text-[13px] truncate">by {owner.name}</span>}
         </div>
         <div className="flex items-center gap-4 shrink-0">
+          {voteButton}
           <span className="text-white/60 text-[13px] font-mono">{pages.length ? current + 1 : 0} / {pages.length}</span>
           <button
             type="button"

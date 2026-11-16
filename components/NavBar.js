@@ -234,6 +234,14 @@ export default function NavBar() {
               </Link>
 
               <Link
+                href="/showcase"
+                className="relative text-[14px] text-inksoft hover:text-ink px-2.5 py-1.5 rounded-[4px] hover:bg-ink/[0.06] transition-all duration-200 ease-out group"
+              >
+                Showcase
+                <span className="absolute bottom-0.5 left-2.5 right-2.5 h-[1.5px] bg-accent scale-x-0 group-hover:scale-x-100 transition-transform duration-200 ease-out origin-left" />
+              </Link>
+
+              <Link
                 href="/dashboard"
                 className="relative text-[14px] text-inksoft hover:text-ink px-2.5 py-1.5 rounded-[4px] hover:bg-ink/[0.06] transition-all duration-200 ease-out group"
               >
@@ -341,6 +349,13 @@ export default function NavBar() {
           ) : (
             <>
               <Link
+                href="/showcase"
+                className="relative text-[14px] text-inksoft hover:text-ink px-3 py-1.5 rounded-[4px] hover:bg-ink/[0.06] transition-all duration-200 ease-out group"
+              >
+                Showcase
+                <span className="absolute bottom-0.5 left-3 right-3 h-[1.5px] bg-accent scale-x-0 group-hover:scale-x-100 transition-transform duration-200 ease-out origin-left" />
+              </Link>
+              <Link
                 href="/login"
                 className="relative text-[14px] text-inksoft hover:text-ink px-3 py-1.5 rounded-[4px] hover:bg-ink/[0.06] transition-all duration-200 ease-out group"
               >
@@ -389,6 +404,7 @@ export default function NavBar() {
       {mobileOpen && (
         <div className="md:hidden border-t border-line bg-paper px-5 py-4 flex flex-col gap-4">
           <Link href="/" onClick={() => setMobileOpen(false)}>Discover</Link>
+          <Link href="/showcase" onClick={() => setMobileOpen(false)}>Showcase</Link>
           {user ? (
             <>
 
