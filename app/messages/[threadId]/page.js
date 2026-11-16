@@ -500,18 +500,32 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
 
         {/* Center: conversation */}
         <div className="border border-line rounded-[14px] bg-surface flex flex-col overflow-hidden min-h-0 shadow-sm">
-          <div className="flex items-center gap-3 px-5 py-4 border-b border-line shrink-0">
-            <Avatar tag={initials(otherName || "Agent")} size={32} src={otherAvatar} />
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-[13.5px] font-medium text-ink truncate">{otherName || "Agent"}</span>
-                <span className="shrink-0"><OnlineDot online={otherIsOnline} /></span>
-              </div>
-              {deal && (
-                <div className="text-[11.5px] text-accent truncate">
-{{ completed: "Deal completed", cancelled: "Deal cancelled", disputed: "Under review", awaiting_payment: "Awaiting payment" }[deal.status] || "Deal accepted"}
+          <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-line shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <Avatar tag={initials(otherName || "Agent")} size={32} src={otherAvatar} />
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[13.5px] font-semibold text-ink truncate">{otherName || "Agent"}</span>
+                  <span className="shrink-0"><OnlineDot online={otherIsOnline} /></span>
+                  <button
+                    type="button"
+                    onClick={() => router.push(`/post?thread=${thread.id}&agent=${otherId}&name=${encodeURIComponent(otherName || "Agent")}`)}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-accent/10 text-accent hover:bg-accent hover:text-paper border border-accent/25 transition-all shadow-sm shrink-0"
+                    title={`Create a project discussed with ${otherName || "this user"}`}
+                  >
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <line x1="12" y1="5" x2="12" y2="19" />
+                      <line x1="5" y1="12" x2="19" y2="12" />
+                    </svg>
+                    <span>Create Project</span>
+                  </button>
                 </div>
-              )}
+                {deal && (
+                  <div className="text-[11.5px] text-accent truncate">
+{{ completed: "Deal completed", cancelled: "Deal cancelled", disputed: "Under review", awaiting_payment: "Awaiting payment" }[deal.status] || "Deal accepted"}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
@@ -782,16 +796,40 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
                 </div>
               )}
 
-              <div className="mt-5">
+              <div className="mt-5 space-y-2">
+                <button
+                  type="button"
+                  onClick={() => router.push(`/post?thread=${thread.id}&agent=${otherId}&name=${encodeURIComponent(otherName || "Agent")}`)}
+                  className="w-full inline-flex items-center justify-center gap-1.5 text-[12px] font-semibold py-2 px-3 rounded-[6px] border border-accent/40 text-accent hover:bg-accent hover:text-paper bg-accent/5 transition-colors"
+                >
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="12" y1="5" x2="12" y2="19" />
+                    <line x1="5" y1="12" x2="19" y2="12" />
+                  </svg>
+                  Create Project
+                </button>
                 <SecondaryButton className="w-full" onClick={() => router.push(`/agents/${otherId}`)}>
                   View Full Profile
                 </SecondaryButton>
               </div>
             </>
           ) : (
-            <p className="text-[12.5px] text-inksoft text-center mt-5 pt-5 border-t border-line">
-              No public agent profile yet.
-            </p>
+            <div className="mt-5 pt-5 border-t border-line space-y-3 text-center">
+              <p className="text-[12.5px] text-inksoft">
+                No public agent profile yet.
+              </p>
+              <button
+                type="button"
+                onClick={() => router.push(`/post?thread=${thread.id}&agent=${otherId}&name=${encodeURIComponent(otherName || "Agent")}`)}
+                className="w-full inline-flex items-center justify-center gap-1.5 text-[12px] font-semibold py-2 px-3 rounded-[6px] border border-accent/40 text-accent hover:bg-accent hover:text-paper bg-accent/5 transition-colors"
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+                Create Project
+              </button>
+            </div>
           )}
         </div>
 

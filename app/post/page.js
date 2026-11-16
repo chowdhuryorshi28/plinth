@@ -59,6 +59,23 @@ export default function PostProjectPage() {
   const [errors, setErrors] = useState({});
   const [posting, setPosting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const [targetThreadId, setTargetThreadId] = useState(null);
+  const [targetAgentId, setTargetAgentId] = useState(null);
+  const [targetAgentName, setTargetAgentName] = useState("");
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const th = params.get("thread");
+      const ag = params.get("agent") || params.get("with");
+      const nm = params.get("name") || params.get("agent_name");
+      if (th) setTargetThreadId(th);
+      if (ag) setTargetAgentId(ag);
+      if (nm) {
+        try { setTargetAgentName(decodeURIComponent(nm)); } catch (_) { setTargetAgentName(nm); }
+      }
+    }
+  }, []);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
@@ -188,6 +205,34 @@ export default function PostProjectPage() {
       }
     }
 
+    // Direct Order flow: if created from a conversation thread, link directly into chat
+    if (targetThreadId) {
+      try {
+        await supabase.from("messages").insert({
+          thread_id: targetThreadId,
+          sender_id: user.id,
+          project_id: data.id,
+          content: null,
+        });
+
+        await supabase.from("threads").update({ project_id: data.id }).eq("id", targetThreadId);
+
+        if (targetAgentId) {
+          await supabase.from("notifications").insert({
+            user_id: targetAgentId,
+            message: `📋 Project "${data.title}" was created for your conversation!`,
+            link: `/messages/${targetThreadId}`,
+          });
+        }
+      } catch (linkErr) {
+        console.error("Direct order link error:", linkErr);
+      }
+
+      setPosting(false);
+      router.push(`/messages/${targetThreadId}`);
+      return;
+    }
+
     setPosting(false);
     router.push("/projects/" + data.id);
   };
@@ -237,8 +282,41 @@ export default function PostProjectPage() {
 
   return (
     <div className="max-w-2xl mx-auto px-5 md:px-8 py-10">
-      <h1 className="font-display font-extrabold text-[26px] text-ink mb-2">Post a project</h1>
-      <p className="text-[14px] text-inksoft mb-6">Tell agents what you need.</p>
+      <h1 className="font-display font-extrabold text-[26px] text-ink mb-2">
+        {targetAgentName ? `Create project for ${targetAgentName}` : "Post a project"}
+      </h1>
+      <p className="text-[14px] text-inksoft mb-6">
+        {targetAgentName
+          ? `Direct order for your discussion with ${targetAgentName}.`
+          : "Tell agents what you need."}
+      </p>
+
+      {targetAgentName && (
+        <div className="mb-6 p-4 rounded-[12px] bg-accent/10 border border-accent/25 flex items-center justify-between gap-3 flex-wrap shadow-sm">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-full bg-accent/20 text-accent flex items-center justify-center font-bold text-[14px] shrink-0">
+              💼
+            </div>
+            <div>
+              <div className="text-[13.5px] font-semibold text-ink">
+                Direct Order with {targetAgentName}
+              </div>
+              <div className="text-[12px] text-inksoft">
+                This project will be automatically posted and linked into your chat with {targetAgentName}.
+              </div>
+            </div>
+          </div>
+          {targetThreadId && (
+            <button
+              type="button"
+              onClick={() => router.push(`/messages/${targetThreadId}`)}
+              className="text-[12px] text-accent hover:underline font-semibold shrink-0"
+            >
+              ← Return to conversation
+            </button>
+          )}
+        </div>
+      )}
 
       {postedCount === 0 && profile && profile.verification_status !== "verified" && (
         <div className="mb-6 p-3.5 rounded-[8px] bg-accent/10 border border-accent/20 text-ink text-[12.5px] flex items-center justify-between gap-3 flex-wrap">
@@ -379,7 +457,7 @@ export default function PostProjectPage() {
         {submitError && <p className="text-[13px] text-red-500">{submitError}</p>}
 
         <PrimaryButton type="submit" disabled={posting} className="w-full">
-          {posting ? "Posting…" : "Post Project"}
+          {posting ? "Posting…" : targetAgentName ? `Create Project for ${targetAgentName}` : "Post Project"}
         </PrimaryButton>
       </form>
     </div>
