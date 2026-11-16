@@ -30,6 +30,7 @@ export default function AgentPublicProfilePage() {
   const [starting, setStarting] = useState(false);
   const [viewing, setViewing] = useState(null);
   const [education, setEducation] = useState([]);
+  const [showcaseBadge, setShowcaseBadge] = useState(null);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => setUser(data?.user || null));
@@ -66,6 +67,16 @@ export default function AgentPublicProfilePage() {
       .then(({ data, error }) => {
         if (!error && Array.isArray(data)) {
           setSkillScores(data);
+        }
+      })
+      .catch(() => {});
+
+    // Fetch showcase winner badge
+    supabase
+      .rpc("get_winner_badge", { p_profile_id: id })
+      .then(({ data, error }) => {
+        if (!error && Array.isArray(data) && data.length > 0) {
+          setShowcaseBadge(data[0]);
         }
       })
       .catch(() => {});
@@ -139,6 +150,14 @@ export default function AgentPublicProfilePage() {
                     <VerificationStatusBadge status="verified" />
                   )}
                 </>
+              )}
+              {showcaseBadge && (
+                <span
+                  className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border border-accent/40 text-accent bg-accent/10"
+                  title={`Top 10 Winner · #${showcaseBadge.rank} in Showcase for ${showcaseBadge.month_key}: "${showcaseBadge.snapshot_title}"`}
+                >
+                  <span aria-hidden="true">🏆</span> Top 10 · {showcaseBadge.month_key}
+                </span>
               )}
             </div>
 

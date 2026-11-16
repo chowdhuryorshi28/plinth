@@ -23,6 +23,7 @@ export default function ExpertsDirectoryPage() {
   const [portfoliosMap, setPortfoliosMap] = useState({});
   const [portfolioCatsMap, setPortfolioCatsMap] = useState({});
   const [skillScoresMap, setSkillScoresMap] = useState({});
+  const [showcaseBadgesMap, setShowcaseBadgesMap] = useState({});
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
@@ -123,9 +124,24 @@ export default function ExpertsDirectoryPage() {
         // Table or RPC may not exist yet; fallback gracefully
       }
 
+      // Query 4: Batch showcase winner badges
+      let badgesByProfile = {};
+      try {
+        const { data: badgesData } = await supabase
+          .rpc("get_winner_badges_bulk", { p_profile_ids: expertIds });
+        if (Array.isArray(badgesData)) {
+          badgesData.forEach((b) => {
+            badgesByProfile[b.profile_id] = b;
+          });
+        }
+      } catch (e) {
+        // Fallback gracefully
+      }
+
       setPortfoliosMap((prev) => ({ ...prev, ...bestPortfolioByProfile }));
       setPortfolioCatsMap((prev) => ({ ...prev, ...catsByProfile }));
       setSkillScoresMap((prev) => ({ ...prev, ...scoresByProfile }));
+      setShowcaseBadgesMap((prev) => ({ ...prev, ...badgesByProfile }));
 
       setExperts((prev) => (isInitial ? newProfiles : [...prev, ...newProfiles]));
       setPage(pageIndex);
@@ -528,6 +544,14 @@ export default function ExpertsDirectoryPage() {
                             {item.display_name || "Expert"}
                           </Link>
                           {item.email_verified && <VerifiedBadge verified={true} />}
+                          {showcaseBadgesMap[item.id] && (
+                            <span
+                              className="inline-flex items-center gap-1 text-[10.5px] font-semibold px-2 py-0.5 rounded-full border border-accent/40 text-accent bg-accent/10"
+                              title={`Top 10 Showcase Winner (${showcaseBadgesMap[item.id].month_key})`}
+                            >
+                              <span aria-hidden="true">🏆</span> Top 10 · {showcaseBadgesMap[item.id].month_key}
+                            </span>
+                          )}
                           {item.verification_status === "verified" && (
                             <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold px-2 py-0.5 rounded-full border border-emerald-500/30 text-emerald-500 bg-emerald-500/10">
                               <IconShieldCheck size={11} /> Verified

@@ -5,6 +5,7 @@ import { createClient } from "../lib/supabase/client";
 import { Avatar, Pill, CATEGORIES, SKILL_OPTIONS, initials, StatusBadge, IconStar } from "../components/ui";
 import { budgetLabel, negotiableLabel } from "../lib/format";
 import SearchSuggest from "../components/SearchSuggest";
+import ShowcaseStrip from "../components/ShowcaseStrip";
 
 const SEARCH_CATEGORIES = CATEGORIES.filter((c) => c !== "All");
 
@@ -362,6 +363,9 @@ export default function FeedPage() {
           </div>
         </div>
       </section>
+
+      {/* Top 5 Showcase Strip */}
+      <ShowcaseStrip />
 
       {/* Sticky Category Filter Bar */}
       <div className="sticky top-16 z-30 bg-paper/95 backdrop-blur border-b border-line">
