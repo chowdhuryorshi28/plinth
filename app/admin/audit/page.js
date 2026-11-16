@@ -19,6 +19,9 @@ const LABEL = {
   report_resolved: "Report resolved",
   report_dismissed: "Report dismissed",
   announcement_sent: "Announcement sent",
+  vote_voided: "Vote voided",
+  showcase_disqualified: "Showcase disqualified",
+  showcase_reinstated: "Showcase reinstated",
 };
 const TONE = {
   payment_approved: "border-accent text-accent",
@@ -32,6 +35,9 @@ const TONE = {
   user_restored: "border-accent text-accent",
   project_restored: "border-accent text-accent",
   review_restored: "border-accent text-accent",
+  vote_voided: "border-red-500 text-red-500",
+  showcase_disqualified: "border-red-500 text-red-500",
+  showcase_reinstated: "border-accent text-accent",
 };
 
 const fmt = (ts) => (ts ? new Date(ts).toLocaleString() : "");

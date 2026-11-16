@@ -17,6 +17,7 @@ const TABS = [
   { href: "/admin/reports", label: "Reports" },
   { href: "/admin/hidden", label: "Hidden projects" },
   { href: "/admin/reviews", label: "Reviews" },
+  { href: "/admin/votes", label: "Votes" },
   { href: "/admin/announcements", label: "Announcements" },
   { href: "/admin/audit", label: "Audit log" },
 ];
