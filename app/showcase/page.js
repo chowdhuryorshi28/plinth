@@ -12,6 +12,7 @@ const TABS = [
   { id: "top", label: "Top this month" },
   { id: "rising", label: "Rising" },
   { id: "category", label: "By category" },
+  { id: "university", label: "By university" },
   { id: "hall", label: "Hall of fame" },
 ];
 
@@ -29,6 +30,8 @@ export default function ShowcasePage() {
 
   const [activeTab, setActiveTab] = useState("top");
   const [selectedCategory, setSelectedCategory] = useState("All");
+  const [universities, setUniversities] = useState([]);
+  const [selectedUniversity, setSelectedUniversity] = useState("All");
 
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
@@ -62,12 +65,16 @@ export default function ShowcasePage() {
     supabase.rpc("get_showcase_settings").then(({ data }) => {
       setSettings(data || null);
     });
+
+    supabase.rpc("get_showcase_universities").then(({ data }) => {
+      if (Array.isArray(data)) setUniversities(data);
+    });
   }, []);
 
-  // 2. Fetch items on tab/category change
+  // 2. Fetch items on tab/category/university change
   useEffect(() => {
     fetchData(true);
-  }, [activeTab, selectedCategory]);
+  }, [activeTab, selectedCategory, selectedUniversity]);
 
   async function fetchData(reset = false) {
     if (reset) {
@@ -92,6 +99,21 @@ export default function ShowcasePage() {
         setHasMore(res.length === 24);
       } else if (activeTab === "rising") {
         const { data, error: err } = await supabase.rpc("get_showcase_rising", {
+          p_limit: PAGE_SIZE,
+          p_offset: currentOffset,
+        });
+
+        if (err) throw err;
+        const res = data || [];
+        const next = reset ? res : [...items, ...res];
+        setItems(next);
+        setHasMore(res.length === PAGE_SIZE);
+        loadMyVoteStatuses(res.map((r) => r.item_id));
+      } else if (activeTab === "university") {
+        const uni = selectedUniversity !== "All" ? selectedUniversity : null;
+        const { data, error: err } = await supabase.rpc("get_showcase_by_university", {
+          p_university: uni,
+          p_month: null,
           p_limit: PAGE_SIZE,
           p_offset: currentOffset,
         });
@@ -250,6 +272,37 @@ export default function ShowcasePage() {
         </div>
       )}
 
+      {/* ── University Chips (Only visible in "university" tab) ── */}
+      {activeTab === "university" && (
+        <div className="border-b border-line bg-surface/80 sticky top-16 z-20 backdrop-blur">
+          <div className="max-w-7xl mx-auto px-5 md:px-8 py-3 flex gap-2 overflow-x-auto no-scrollbar">
+            <button
+              onClick={() => setSelectedUniversity("All")}
+              className={`shrink-0 text-[12.5px] font-medium px-3.5 py-1.5 rounded-full border transition-colors ${
+                selectedUniversity === "All"
+                  ? "bg-accent text-white border-accent"
+                  : "border-line text-inksoft hover:text-ink bg-paper"
+              }`}
+            >
+              All Universities
+            </button>
+            {universities.map((u) => (
+              <button
+                key={u.university}
+                onClick={() => setSelectedUniversity(u.university)}
+                className={`shrink-0 text-[12.5px] font-medium px-3.5 py-1.5 rounded-full border transition-colors ${
+                  selectedUniversity === u.university
+                    ? "bg-accent text-white border-accent"
+                    : "border-line text-inksoft hover:text-ink bg-paper"
+                }`}
+              >
+                {u.university} ({u.expert_count})
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* ── Main Content Container ── */}
       <main className="max-w-7xl mx-auto px-5 md:px-8 py-8">
         {/* Error State */}
@@ -388,6 +441,8 @@ export default function ShowcasePage() {
             <p className="text-[13px] text-inksoft mt-1 max-w-sm mx-auto">
               {activeTab === "rising"
                 ? "Rising pieces will appear here as newer portfolios gain community votes."
+                : activeTab === "university"
+                ? "No portfolios found for this university yet."
                 : "No pieces available in this category yet. Be the first to share your work!"}
             </p>
           </div>
