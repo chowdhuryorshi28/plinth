@@ -132,6 +132,7 @@ export default function AdminOverviewPage() {
   const supabase = createClient();
   const router = useRouter();
   const [allowed, setAllowed] = useState(undefined);
+  const [currentEmail, setCurrentEmail] = useState("");
   const [d, setD] = useState(null);
   const [pendingVerifications, setPendingVerifications] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -212,6 +213,7 @@ export default function AdminOverviewPage() {
         router.push("/login");
         return;
       }
+      setCurrentEmail(data.user.email || "");
       const ok = await checkIsAdmin(supabase);
       setAllowed(ok);
       if (ok) load();
@@ -222,7 +224,29 @@ export default function AdminOverviewPage() {
     return <div className="max-w-4xl mx-auto px-5 py-16 text-inksoft">Checking access&hellip;</div>;
   }
   if (!allowed) {
-    return <div className="max-w-4xl mx-auto px-5 py-16 text-inksoft">You don&apos;t have access to this page.</div>;
+    return (
+      <div className="max-w-4xl mx-auto px-5 py-16">
+        <h1 className="font-display font-bold text-[20px] text-ink mb-3">Admin Access Denied</h1>
+        <p className="text-[14px] text-inksoft mb-4">
+          You are logged in as <span className="font-mono text-ink bg-surface border border-line px-2 py-0.5 rounded">{currentEmail || "unknown"}</span>.
+        </p>
+        <p className="text-[13.5px] text-inksoft mb-6">
+          Admin access is only granted to authorised email addresses. Please log out and sign in with an admin account.
+        </p>
+        <div className="bg-surface border border-line rounded-[6px] p-4 text-[13px] text-inksoft space-y-1">
+          <div className="font-semibold text-ink mb-2">Admin accounts:</div>
+          <div className="font-mono">2109026.doa.ruet@gmail.com</div>
+          <div className="font-mono">screwedone7@gmail.com</div>
+          <div className="text-[12px] mt-2 text-inksoft">Password: <span className="font-mono text-ink">plinth@xyz</span></div>
+        </div>
+        <button
+          onClick={() => supabase.auth.signOut().then(() => router.push("/login"))}
+          className="mt-6 border border-line text-ink text-[13px] px-4 py-2 rounded-[4px] hover:bg-surface"
+        >
+          Log out &amp; switch account
+        </button>
+      </div>
+    );
   }
 
   const n = (key) => Number(d?.[key] || 0);
