@@ -93,6 +93,21 @@ BEGIN
   END IF;
 END $$;
 
+-- ── helpline_feedback ────────────────────────────────────
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'helpline_feedback') THEN
+    EXECUTE 'ALTER TABLE helpline_feedback ENABLE ROW LEVEL SECURITY';
+    EXECUTE 'DROP POLICY IF EXISTS "admin_manage_helpline_feedback" ON helpline_feedback';
+    EXECUTE $p$
+      CREATE POLICY "admin_manage_helpline_feedback" ON helpline_feedback
+        FOR ALL TO authenticated
+        USING (user_id = auth.uid() OR is_admin())
+        WITH CHECK (true);
+    $p$;
+  END IF;
+END $$;
+
 -- ============================================================
 -- Done! Admin emails now have full read access to all tables.
 -- ============================================================

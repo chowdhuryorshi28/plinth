@@ -3,6 +3,7 @@ import NavBar from "../components/NavBar";
 import VerificationBanner from "../components/VerificationBanner";
 import Footer from "../components/Footer";
 import RegisterSW from "../components/RegisterSW";
+import HelplineFeedbackWidget from "../components/HelplineFeedbackWidget";
 import { PresenceProvider } from "../lib/presence";
 import ThemeProvider from "../components/ThemeProvider";
 
@@ -42,6 +43,7 @@ export default function RootLayout({ children }) {
             <VerificationBanner />
             <main className="flex-1">{children}</main>
             <Footer />
+            <HelplineFeedbackWidget />
             <RegisterSW />
           </PresenceProvider>
         </ThemeProvider>

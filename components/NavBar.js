@@ -412,6 +412,9 @@ export default function NavBar() {
               <Link href="/agents" onClick={() => setMobileOpen(false)}>Find Experts</Link>
               <Link href="/dashboard" onClick={() => setMobileOpen(false)}>Dashboard</Link>
               <Link href="/earnings" onClick={() => setMobileOpen(false)}>Earnings</Link>
+              <Link href="/helpline" onClick={() => setMobileOpen(false)} className="text-accent font-medium flex items-center gap-1.5">
+                <span>🎧</span> Helpline &amp; Feedback
+              </Link>
               {isAdmin && <Link href="/admin/overview" onClick={() => setMobileOpen(false)}>Admin</Link>}
               <Link href="/profile" onClick={() => setMobileOpen(false)}>Profile</Link>
               <button onClick={logout} className="text-left text-inksoft hover:text-red-400 transition-colors duration-200">Log out</button>
@@ -420,6 +423,9 @@ export default function NavBar() {
             <>
               <Link href="/login" onClick={() => setMobileOpen(false)}>Log in</Link>
               <Link href="/signup" onClick={() => setMobileOpen(false)}>Sign up</Link>
+              <Link href="/helpline" onClick={() => setMobileOpen(false)} className="text-accent font-medium flex items-center gap-1.5">
+                <span>🎧</span> Helpline &amp; Feedback
+              </Link>
             </>
           )}
         </div>

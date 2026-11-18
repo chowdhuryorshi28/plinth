@@ -11,9 +11,12 @@ export default function Footer() {
         <span className="text-[12.5px] text-inksoft">
           © {new Date().getFullYear()} Plinth. Designed &amp; built by <strong className="text-ink">p._.orshi</strong>.
         </span>
-        <div className="flex gap-5 text-[13px] text-inksoft">
+        <div className="flex items-center gap-5 text-[13px] text-inksoft flex-wrap justify-center">
           <a href="/" className="hover:text-ink">Browse</a>
           <a href="/post" className="hover:text-ink">Post a project</a>
+          <a href="/helpline" className="hover:text-accent font-medium flex items-center gap-1">
+            <span>🎧</span> Helpline &amp; Feedback
+          </a>
         </div>
       </div>
     </footer>

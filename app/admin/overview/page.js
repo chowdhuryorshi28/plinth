@@ -135,6 +135,7 @@ export default function AdminOverviewPage() {
   const [currentEmail, setCurrentEmail] = useState("");
   const [d, setD] = useState(null);
   const [pendingVerifications, setPendingVerifications] = useState(0);
+  const [pendingFeedback, setPendingFeedback] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -204,6 +205,17 @@ export default function AdminOverviewPage() {
     const pvCount = overviewData?.pending_verifications ?? directData?.pending_verifications ?? 0;
     setPendingVerifications(pvCount);
 
+    // Fetch pending helpline & feedback count
+    try {
+      const { data: fbData } = await supabase
+        .from("helpline_feedback")
+        .select("id, status")
+        .neq("status", "resolved");
+      setPendingFeedback((fbData || []).length);
+    } catch (_) {
+      setPendingFeedback(0);
+    }
+
     setLoading(false);
   }
 
@@ -272,8 +284,9 @@ export default function AdminOverviewPage() {
         <>
           <section>
             <h2 className="font-display font-bold text-[16px] text-ink mb-3">Needs attention</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
               <Attention href="/admin/verifications" label="NID verifications" count={pendingVerifications} />
+              <Attention href="/admin/feedback" label="Helpline & Feedback" count={pendingFeedback} />
               <Attention href="/admin/disputes" label="Open disputes" count={n("open_disputes")} />
               <Attention href="/admin/payments" label="Payments to review" count={n("pending_payments")} />
               <Attention href="/admin/withdrawals" label="Withdrawals to pay" count={n("pending_withdrawals")} />

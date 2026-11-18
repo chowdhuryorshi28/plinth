@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  sendEmail,
   sendWelcomeEmail,
   sendOrderReceiptEmail,
   sendNidSubmittedEmail,
@@ -104,6 +105,62 @@ export async function POST(request) {
           },
           actionUrl: "/admin/payments",
         });
+
+        return NextResponse.json({ success: true });
+      }
+
+      case "helpline_feedback": {
+        const { type, category, subject, message, rating, name, email, phone } = payload;
+        const isHelpline = type === "helpline";
+        const title = isHelpline
+          ? `Urgent Helpline Request from ${name || email || "User"}`
+          : `New Platform Feedback (${category || "General"}): ${subject || "User Feedback"}`;
+
+        await sendAdminAlertEmail({
+          type: isHelpline ? "HELPLINE_REQUEST" : "USER_FEEDBACK",
+          title,
+          details: {
+            "Type": isHelpline ? "Helpline / Callback Request" : "User Feedback",
+            "Category": category || "General",
+            "Subject": subject || "N/A",
+            "Rating": rating ? `${rating} / 5 Stars` : "Not provided",
+            "Name": name || "N/A",
+            "Email": email || "N/A",
+            "Phone": phone || "N/A",
+            "Message": message || "No message provided",
+            "Submitted At": new Date().toLocaleString(),
+          },
+          actionUrl: "/admin/feedback",
+        });
+
+        if (email) {
+          try {
+            await sendEmail({
+              to: email,
+              subject: isHelpline
+                ? "Plinth Helpline: We received your request"
+                : "Thank you for your feedback — Plinth Team",
+              html: `
+                <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; border: 1px solid #e7e5df; border-radius: 8px; background: #ffffff;">
+                  <h2 style="color: #16150f; margin-top: 0;">Hi ${name || "there"},</h2>
+                  <p style="color: #525048; line-height: 1.6;">
+                    ${isHelpline
+                      ? "We received your helpline assistance request. Our support team is reviewing it and will reach out to you as soon as possible via your provided contact details."
+                      : "Thank you for taking the time to share your feedback with us! Your suggestions and insights help us make Plinth the best platform for the architecture community."}
+                  </p>
+                  <div style="background: #fafaf8; padding: 14px; border-radius: 6px; border: 1px solid #e7e5df; margin: 18px 0; font-size: 13.5px; color: #16150f;">
+                    <strong>Subject:</strong> ${subject || (isHelpline ? "Helpline Request" : "Feedback")}<br>
+                    <strong>Category:</strong> ${category || "General"}<br>
+                    <strong>Message:</strong> "${message}"
+                  </div>
+                  <p style="color: #8e8b82; font-size: 12.5px;">
+                    Need urgent help? You can also message our admin team directly via support channels on the website.
+                  </p>
+                </div>
+              `,
+            });
+          } catch (_) {}
+        }
 
         return NextResponse.json({ success: true });
       }
