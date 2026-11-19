@@ -5,8 +5,6 @@ import DealPayment from "./DealPayment";
 import { notifyAdmins } from "../lib/notifications";
 
 const TICK = "\u2713";
-const STAR_ON = "\u2605";
-const STAR_OFF = "\u2606";
 
 const STATUS_CHIP = {
   accepted: { label: "In progress", cls: "border-accent text-accent" },
@@ -57,6 +55,7 @@ export default function DealPanel({ deal, user, supabase, otherName, onMarkCompl
   const [error, setError] = useState("");
   const [now, setNow] = useState(Date.now());
   const [ratingStars, setRatingStars] = useState(0);
+  const [hoverStars, setHoverStars] = useState(0);
   const [ratingComment, setRatingComment] = useState("");
   const [ratingSubmitted, setRatingSubmitted] = useState(false);
   const [submittingRating, setSubmittingRating] = useState(false);
@@ -503,20 +502,39 @@ export default function DealPanel({ deal, user, supabase, otherName, onMarkCompl
         <div className="mt-4 pt-4 border-t border-line space-y-4">
           <div>
             <p className="text-[13px] text-ink font-medium mb-2">Rate this expert</p>
-            <div className="flex items-center gap-1 mb-2">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <button
-                  type="button"
-                  key={n}
-                  onClick={() => setRatingStars(n)}
-                  aria-label={n + " star" + (n > 1 ? "s" : "")}
-                  className={`text-[24px] min-h-[44px] min-w-[44px] flex items-center justify-center leading-none transition-colors ${
-                    n <= ratingStars ? "text-[var(--amber,#D7A354)]" : "text-line"
-                  }`}
-                >
-                  {n <= ratingStars ? STAR_ON : STAR_OFF}
-                </button>
-              ))}
+            <div className="flex items-center gap-1 mb-2" onMouseLeave={() => setHoverStars(0)}>
+              {[1, 2, 3, 4, 5].map((n) => {
+                const active = n <= (hoverStars || ratingStars);
+                return (
+                  <button
+                    type="button"
+                    key={n}
+                    onClick={() => setRatingStars(n)}
+                    onMouseEnter={() => setHoverStars(n)}
+                    aria-label={n + " star" + (n > 1 ? "s" : "")}
+                    className={`min-h-[44px] min-w-[44px] flex items-center justify-center transition-all p-1 rounded-[6px] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                      active
+                        ? "text-[var(--amber,#F5A623)] scale-105"
+                        : "text-neutral-400 dark:text-neutral-500 hover:text-[var(--amber,#F5A623)] hover:scale-110"
+                    }`}
+                  >
+                    <svg
+                      width="28"
+                      height="28"
+                      viewBox="0 0 24 24"
+                      fill={active ? "currentColor" : "currentColor"}
+                      fillOpacity={active ? "1" : "0.08"}
+                      stroke="currentColor"
+                      strokeWidth={active ? "1" : "1.75"}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="drop-shadow-sm transition-transform"
+                    >
+                      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                    </svg>
+                  </button>
+                );
+              })}
             </div>
             <input
               id="ratingComment"

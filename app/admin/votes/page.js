@@ -93,17 +93,31 @@ export default function AdminVotesPage() {
     // Also get item and owner info
     const { data: itemData } = await supabase
       .from("portfolio_items")
-      .select("id, title, profile_id, profiles!portfolio_items_profile_id_fkey(display_name, agent_code)")
+      .select("id, title, profile_id")
       .eq("id", itemId)
       .maybeSingle();
 
     if (itemData) {
+      let ownerName = "Architect";
+      let ownerCode = null;
+      if (itemData.profile_id) {
+        const { data: prof } = await supabase
+          .from("profiles")
+          .select("display_name, agent_code")
+          .eq("id", itemData.profile_id)
+          .maybeSingle();
+        if (prof) {
+          ownerName = prof.display_name;
+          ownerCode = prof.agent_code;
+        }
+      }
+
       setInspectedOwner({
         itemId: itemData.id,
         itemTitle: itemData.title,
         ownerId: itemData.profile_id,
-        ownerName: itemData.profiles?.display_name,
-        ownerCode: itemData.profiles?.agent_code,
+        ownerName,
+        ownerCode,
       });
     }
 

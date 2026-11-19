@@ -4,8 +4,28 @@
 -- Safe to re-run: all statements use IF NOT EXISTS / OR REPLACE
 -- ============================================================
 
--- ── 0. HELPER: is_admin() already exists (admin-rls-policies.sql)
--- We reference it below; no need to redefine.
+-- ── 0. HELPER: is_admin() ──────────────────────────────────
+CREATE OR REPLACE FUNCTION is_admin()
+RETURNS boolean
+LANGUAGE sql
+SECURITY DEFINER
+STABLE
+AS $$
+  SELECT COALESCE(
+    EXISTS (
+      SELECT 1 FROM auth.users
+      WHERE id = auth.uid()
+        AND (
+          email IN ('2109026.doa.ruet@gmail.com', 'screwedone7@gmail.com')
+          OR raw_user_meta_data->>'is_admin' = 'true'
+          OR raw_app_meta_data->>'role' = 'admin'
+        )
+    ),
+    false
+  );
+$$;
+
+GRANT EXECUTE ON FUNCTION is_admin() TO anon, authenticated;
 
 -- ============================================================
 -- 1. NEW COLUMNS on portfolio_items
@@ -958,12 +978,12 @@ BEGIN
     PERFORM cron.schedule(
       'close_showcase_monthly',
       '5 18 1 * *',
-      $$SELECT close_month_showcase(
+      $cron$SELECT close_month_showcase(
           to_char(
             (now() AT TIME ZONE 'Asia/Dhaka') - interval '1 day',
             'YYYY-MM'
           )
-        );$$
+        );$cron$
     );
     RAISE NOTICE 'pg_cron job scheduled: close_showcase_monthly';
   ELSE

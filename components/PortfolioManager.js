@@ -1,11 +1,11 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { PORTFOLIO_CATEGORIES, MAX_PORTFOLIOS, MAX_PAGES, getPages, storageUrl } from "../lib/portfolio";
+import { PORTFOLIO_CATEGORIES, MAX_PORTFOLIOS, MAX_PAGES, MAX_PDF_BYTES, getPages, storageUrl, isPdfItem } from "../lib/portfolio";
 import PortfolioViewer from "./PortfolioViewer";
 import { Icon, btnPrimary, btnGhost, btnText } from "./ProfileIcons";
+import { HeartIcon } from "./VoteButton";
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
-const MIN_WIDTH = 1600;
 const FULL_WIDTH = 3200;
 const THUMB_WIDTH = 520;
 
@@ -31,12 +31,23 @@ async function toJpeg(file, maxWidth, quality) {
   ctx.drawImage(bmp, 0, 0, w, h);
   if (bmp.close) bmp.close();
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
-  if (!blob) throw new Error("Could not process one of the images.");
+  if (!blob) throw new Error("Could not process image.");
   return blob;
 }
 
 const emptyDraft = () => ({
-  id: null, title: "", category: PORTFOLIO_CATEGORIES[0], projectDate: "", description: "", pages: [],
+  id: null,
+  title: "",
+  category: PORTFOLIO_CATEGORIES[0],
+  projectDate: "",
+  description: "",
+  format: "images", // "images" | "pdf"
+  pages: [],
+  pdfFile: null,
+  pdfFileName: "",
+  pdfExistingPath: "",
+  coverFile: null,
+  coverPreview: "",
 });
 
 export default function PortfolioManager({ supabase, userId, onChange, ownerName = "" }) {
@@ -59,7 +70,7 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
     setItems(list);
     setFeaturedId(profileData?.featured_portfolio_id || null);
     setLoading(false);
-    if (onChange) onChange(list.filter((it) => getPages(it).length > 0).length);
+    if (onChange) onChange(list.filter((it) => isPdfItem(it) || getPages(it).length > 0).length);
   }
 
   async function toggleFeatured(itemId) {
@@ -94,22 +105,41 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
   function startEdit(item) {
     setError("");
     setNotice("");
-    const pages = getPages(item).map((p, i) => ({
-      key: "old-" + i + "-" + p.path, path: p.path, thumb: p.thumb, preview: storageUrl(supabase, p.thumb),
-    }));
-    originalPaths.current = getPages(item).flatMap((p) => [p.path, p.thumb]);
+    const isPdf = isPdfItem(item);
+    const pages = isPdf
+      ? []
+      : getPages(item).map((p, i) => ({
+          key: "old-" + i + "-" + p.path,
+          path: p.path,
+          thumb: p.thumb,
+          preview: storageUrl(supabase, p.thumb),
+        }));
+
+    originalPaths.current = isPdf
+      ? [item.pdf_path, item.image_path].filter(Boolean)
+      : getPages(item).flatMap((p) => [p.path, p.thumb]);
+
     setDraft({
       id: item.id,
       title: item.title || "",
       category: item.category || PORTFOLIO_CATEGORIES[0],
       projectDate: item.project_date || "",
       description: item.description || "",
+      format: isPdf ? "pdf" : "images",
       pages,
+      pdfFile: null,
+      pdfFileName: isPdf ? (item.pdf_path ? item.pdf_path.split("/").pop() : "Existing PDF") : "",
+      pdfExistingPath: item.pdf_path || (isPdf ? item.image_path : ""),
+      coverFile: null,
+      coverPreview: item.image_path ? storageUrl(supabase, item.thumb_paths?.[0] || item.image_path) : "",
     });
   }
 
   function cancelDraft() {
-    if (draft) draft.pages.forEach((p) => p.file && URL.revokeObjectURL(p.preview));
+    if (draft) {
+      draft.pages.forEach((p) => p.file && URL.revokeObjectURL(p.preview));
+      if (draft.coverPreview && draft.coverFile) URL.revokeObjectURL(draft.coverPreview);
+    }
     setDraft(null);
     setError("");
   }
@@ -136,18 +166,68 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
         continue;
       }
       try {
-            const { w, h } = await readSize(file);
+        const { w, h } = await readSize(file);
         if (w <= h) {
           messages.push(file.name + ": pages must be landscape (wider than tall).");
           continue;
         }
-        accepted.push({ key: "new-" + Date.now() + "-" + accepted.length + "-" + file.name, file, preview: URL.createObjectURL(file) });
+        accepted.push({
+          key: "new-" + Date.now() + "-" + accepted.length + "-" + file.name,
+          file,
+          preview: URL.createObjectURL(file),
+        });
       } catch (err) {
-        messages.push(file.name + ": this image can't be read. Export it as JPG or PNG.");
+        messages.push(file.name + ": this image could not be read.");
       }
     }
     if (accepted.length) setDraft((d) => ({ ...d, pages: [...d.pages, ...accepted] }));
     if (messages.length) setError(messages.slice(0, 3).join(" "));
+  }
+
+  function handlePdfSelect(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !draft) return;
+    setError("");
+
+    if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+      setError("Please select a valid PDF file.");
+      return;
+    }
+
+    if (file.size > MAX_PDF_BYTES) {
+      const mb = (file.size / (1024 * 1024)).toFixed(1);
+      setError(`PDF file size must be 10MB or less (selected file is ${mb}MB).`);
+      return;
+    }
+
+    setDraft((d) => ({
+      ...d,
+      pdfFile: file,
+      pdfFileName: file.name,
+    }));
+  }
+
+  function handleCoverSelect(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !draft) return;
+    setError("");
+
+    if (!file.type.startsWith("image/")) {
+      setError("Cover must be an image (JPG or PNG).");
+      return;
+    }
+
+    if (draft.coverPreview && draft.coverFile) {
+      URL.revokeObjectURL(draft.coverPreview);
+    }
+
+    setDraft((d) => ({
+      ...d,
+      coverFile: file,
+      coverPreview: URL.createObjectURL(file),
+    }));
   }
 
   function movePage(index, direction) {
@@ -174,7 +254,7 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
     try {
       await supabase.storage.from("project-files").remove([...new Set(own)]);
     } catch (e) {
-      // not critical: the files simply stay in storage
+      // safe fallback
     }
   }
 
@@ -183,16 +263,88 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
     setError("");
     const title = draft.title.trim();
     if (title.length < 2) { setError("Give your portfolio a title."); return; }
-    if (draft.pages.length === 0) { setError("Add at least one page."); return; }
 
     const itemId = draft.id || crypto.randomUUID();
+
+    // PDF Mode
+    if (draft.format === "pdf") {
+      if (!draft.pdfFile && !draft.pdfExistingPath) {
+        setError("Please select a PDF document (max 10MB).");
+        return;
+      }
+
+      setSaving("Uploading PDF portfolio…");
+      try {
+        let pdfPath = draft.pdfExistingPath;
+        if (draft.pdfFile) {
+          const stamp = Date.now();
+          const base = `portfolio/${userId}/${itemId}/${stamp}`;
+          pdfPath = `${base}.pdf`;
+          const upPdf = await supabase.storage
+            .from("project-files")
+            .upload(pdfPath, draft.pdfFile, { contentType: "application/pdf" });
+          if (upPdf.error) throw new Error(upPdf.error.message);
+        }
+
+        let coverPath = draft.coverPreview && !draft.coverFile ? draft.coverPreview : "";
+        let thumbPath = coverPath;
+
+        if (draft.coverFile) {
+          setSaving("Uploading cover image…");
+          const stamp = Date.now();
+          const base = `portfolio/${userId}/${itemId}/cover-${stamp}`;
+          const fullBlob = await toJpeg(draft.coverFile, FULL_WIDTH, 0.86);
+          const thumbBlob = await toJpeg(draft.coverFile, THUMB_WIDTH, 0.8);
+          const upFull = await supabase.storage.from("project-files").upload(`${base}.jpg`, fullBlob, { contentType: "image/jpeg" });
+          if (upFull.error) throw new Error(upFull.error.message);
+          const upThumb = await supabase.storage.from("project-files").upload(`${base}-t.jpg`, thumbBlob, { contentType: "image/jpeg" });
+          if (upThumb.error) throw new Error(upThumb.error.message);
+          coverPath = `${base}.jpg`;
+          thumbPath = `${base}-t.jpg`;
+        }
+
+        setSaving("Saving…");
+        const row = {
+          title,
+          category: draft.category,
+          project_date: draft.projectDate || null,
+          description: draft.description.trim(),
+          file_type: "pdf",
+          pdf_path: pdfPath,
+          image_path: coverPath || pdfPath,
+          thumb_paths: thumbPath ? [thumbPath] : [],
+        };
+
+        const result = draft.id
+          ? await supabase.from("portfolio_items").update(row).eq("id", draft.id)
+          : await supabase.from("portfolio_items").insert({ ...row, id: itemId, profile_id: userId });
+
+        if (result.error) throw new Error(result.error.message);
+
+        setDraft(null);
+        setNotice("PDF portfolio saved.");
+        await load();
+      } catch (err) {
+        setError(err.message || "Failed to save PDF portfolio.");
+      } finally {
+        setSaving("");
+      }
+      return;
+    }
+
+    // Images Mode
+    if (draft.pages.length === 0) {
+      setError("Add at least one page.");
+      return;
+    }
+
     const paths = [];
     const thumbs = [];
     try {
       for (let i = 0; i < draft.pages.length; i++) {
         const page = draft.pages[i];
         if (page.file) {
-          setSaving("Uploading page " + (i + 1) + " of " + draft.pages.length + "\u2026");
+          setSaving("Uploading page " + (i + 1) + " of " + draft.pages.length + "…");
           const stamp = Date.now() + "-" + i;
           const base = "portfolio/" + userId + "/" + itemId + "/" + stamp;
           const full = await toJpeg(page.file, FULL_WIDTH, 0.86);
@@ -209,19 +361,23 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
         }
       }
 
-      setSaving("Saving\u2026");
+      setSaving("Saving…");
       const row = {
         title,
         category: draft.category,
         project_date: draft.projectDate || null,
         description: draft.description.trim(),
+        file_type: "image",
+        pdf_path: null,
         image_path: paths[0],
         image_paths: paths,
         thumb_paths: thumbs,
       };
+
       const result = draft.id
         ? await supabase.from("portfolio_items").update(row).eq("id", draft.id)
         : await supabase.from("portfolio_items").insert({ ...row, id: itemId, profile_id: userId });
+
       if (result.error) throw new Error(result.error.message);
 
       const kept = new Set([...paths, ...thumbs]);
@@ -232,23 +388,27 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
       await load();
     } catch (err) {
       setError(err.message || "Something went wrong. Please try again.");
+    } finally {
+      setSaving("");
     }
-    setSaving("");
   }
 
   async function remove(item) {
-    if (!window.confirm("Delete \u201C" + (item.title || "this portfolio") + "\u201D? This cannot be undone.")) return;
+    if (!window.confirm("Delete “" + (item.title || "this portfolio") + "”? This cannot be undone.")) return;
     setError("");
     const { error: deleteError } = await supabase.from("portfolio_items").delete().eq("id", item.id);
     if (deleteError) { setError(deleteError.message); return; }
-    await removeFromStorage(getPages(item).flatMap((p) => [p.path, p.thumb]));
+    const cleanupPaths = isPdfItem(item)
+      ? [item.pdf_path, item.image_path, ...(item.thumb_paths || [])].filter(Boolean)
+      : getPages(item).flatMap((p) => [p.path, p.thumb]);
+    await removeFromStorage(cleanupPaths);
     setNotice("Portfolio deleted.");
     await load();
   }
 
   const atLimit = items.length >= MAX_PORTFOLIOS;
 
-  if (loading) return <section className="border border-line rounded-[14px] bg-surface p-6 text-[13.5px] text-inksoft">Loading portfolios&hellip;</section>;
+  if (loading) return <section className="border border-line rounded-[14px] bg-surface p-6 text-[13.5px] text-inksoft">Loading portfolios…</section>;
 
   return (
     <section className="border border-line rounded-[14px] bg-surface p-6 md:p-7">
@@ -258,96 +418,269 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
           <p className="text-[13px] text-inksoft mt-1">{items.length} of {MAX_PORTFOLIOS} portfolios used</p>
         </div>
         {!draft && (
-          <button type="button" onClick={startNew} disabled={atLimit} className={btnPrimary}>
-            New portfolio <Icon name="plus" size={16} />
+          <button
+            type="button"
+            onClick={startNew}
+            disabled={atLimit}
+            className={`${btnPrimary} ${atLimit ? "opacity-50 cursor-not-allowed" : ""}`}
+            title={atLimit ? "Maximum 3 portfolios reached" : "Add portfolio"}
+          >
+            <Icon name="plus" size={16} /> Add portfolio
           </button>
         )}
       </div>
 
-      {atLimit && !draft && <p className="text-[12.5px] text-inksoft mb-4">You have reached the limit of {MAX_PORTFOLIOS}. Delete one to add another.</p>}
-      {notice && !draft && (
-        <p className="flex items-center gap-2 text-[13px] text-accent mb-4">
+      {notice && (
+        <p className="text-[13px] text-accent mb-4 flex items-center gap-2">
           <span className="w-5 h-5 rounded-full bg-accent text-white flex items-center justify-center"><Icon name="check" size={12} /></span>
           {notice}
         </p>
       )}
       {error && !draft && <p className="text-[12.5px] text-red-500 mb-4">{error}</p>}
 
+      {/* ── Add / Edit Portfolio Form ── */}
       {draft && (
-        <div className="rounded-[12px] border border-line bg-paperdim/40 p-5 space-y-4 mb-6">
-          <h3 className="font-display font-bold text-[15px] text-ink">{draft.id ? "Edit portfolio" : "New portfolio"}</h3>
+        <div className="rounded-[14px] border border-line bg-paperdim/40 p-5 sm:p-6 space-y-5 mb-6">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-line">
+            <h3 className="font-display font-bold text-[16px] text-ink">
+              {draft.id ? "Edit portfolio" : "New portfolio"}
+            </h3>
+            <button type="button" onClick={cancelDraft} className="text-[12.5px] text-inksoft hover:text-ink">
+              ✕ Cancel
+            </button>
+          </div>
+
+          {/* ── Choice: Images or PDF Document ── */}
+          <div>
+            <label className="text-[12px] font-semibold text-ink uppercase tracking-wider block mb-2 font-mono">
+              Upload Format
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setDraft({ ...draft, format: "images" })}
+                className={`p-3.5 rounded-[10px] border text-left transition-all flex items-center gap-3 ${
+                  draft.format === "images"
+                    ? "border-accent bg-accent/10 text-ink ring-2 ring-accent/30 shadow-sm"
+                    : "border-line bg-paper text-inksoft hover:text-ink hover:border-ink/30"
+                }`}
+              >
+                <span className="text-[24px]">🖼️</span>
+                <div>
+                  <div className="font-semibold text-[13.5px] text-ink">Image Gallery</div>
+                  <div className="text-[11.5px] text-inksoft">Up to 12 landscape pages (A3 / 16:10)</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setDraft({ ...draft, format: "pdf" })}
+                className={`p-3.5 rounded-[10px] border text-left transition-all flex items-center gap-3 ${
+                  draft.format === "pdf"
+                    ? "border-accent bg-accent/10 text-ink ring-2 ring-accent/30 shadow-sm"
+                    : "border-line bg-paper text-inksoft hover:text-ink hover:border-ink/30"
+                }`}
+              >
+                <span className="text-[24px]">📄</span>
+                <div>
+                  <div className="font-semibold text-[13.5px] text-ink">PDF Portfolio</div>
+                  <div className="text-[11.5px] text-inksoft">Full document & seamless viewer (Max 10MB)</div>
+                </div>
+              </button>
+            </div>
+          </div>
 
           <div>
             <label htmlFor="pfTitle" className="text-[12px] text-inksoft block mb-1">Title</label>
-            <input id="pfTitle" name="pfTitle" autoComplete="off" value={draft.title}
+            <input
+              id="pfTitle"
+              name="pfTitle"
+              autoComplete="off"
+              placeholder="e.g. Minimalist Villa Project"
+              value={draft.title}
               onChange={(e) => setDraft({ ...draft, title: e.target.value.slice(0, 80) })}
-              className="w-full h-10 px-3 rounded-[8px] border border-line text-[13.5px] text-ink bg-paper" />
+              className="w-full h-10 px-3 rounded-[8px] border border-line text-[13.5px] text-ink bg-paper"
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="pfCategory" className="text-[12px] text-inksoft block mb-1">Category</label>
-              <select id="pfCategory" name="pfCategory" value={draft.category}
+              <select
+                id="pfCategory"
+                name="pfCategory"
+                value={draft.category}
                 onChange={(e) => setDraft({ ...draft, category: e.target.value })}
-                className="w-full h-10 px-3 rounded-[8px] border border-line text-[13.5px] text-ink bg-paper">
-                {(PORTFOLIO_CATEGORIES.includes(draft.category) ? PORTFOLIO_CATEGORIES : [draft.category, ...PORTFOLIO_CATEGORIES]).map((c) => <option key={c} value={c}>{c}</option>)}
+                className="w-full h-10 px-3 rounded-[8px] border border-line text-[13.5px] text-ink bg-paper"
+              >
+                {(PORTFOLIO_CATEGORIES.includes(draft.category) ? PORTFOLIO_CATEGORIES : [draft.category, ...PORTFOLIO_CATEGORIES]).map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
               </select>
             </div>
             <div>
               <label htmlFor="pfDate" className="text-[12px] text-inksoft block mb-1">Project date (optional)</label>
-              <input id="pfDate" name="pfDate" type="date" value={draft.projectDate}
+              <input
+                id="pfDate"
+                name="pfDate"
+                type="date"
+                value={draft.projectDate}
                 onChange={(e) => setDraft({ ...draft, projectDate: e.target.value })}
-                className="w-full h-10 px-3 rounded-[8px] border border-line text-[13.5px] text-ink bg-paper" />
+                className="w-full h-10 px-3 rounded-[8px] border border-line text-[13.5px] text-ink bg-paper"
+              />
             </div>
           </div>
 
           <div>
-            <label htmlFor="pfDesc" className="text-[12px] text-inksoft block mb-1">About this project ({draft.description.length}/600)</label>
-            <textarea id="pfDesc" name="pfDesc" rows={3} value={draft.description}
+            <label htmlFor="pfDesc" className="text-[12px] text-inksoft block mb-1">
+              About this project ({draft.description.length}/600)
+            </label>
+            <textarea
+              id="pfDesc"
+              name="pfDesc"
+              rows={3}
+              placeholder="Brief description of the design concept, tools used, or site context…"
+              value={draft.description}
               onChange={(e) => setDraft({ ...draft, description: e.target.value.slice(0, 600) })}
-              className="w-full px-3 py-2 rounded-[8px] border border-line text-[13.5px] text-ink resize-none bg-paper" />
+              className="w-full px-3 py-2 rounded-[8px] border border-line text-[13.5px] text-ink resize-none bg-paper"
+            />
           </div>
 
-          <div>
-            <div className="text-[12px] text-inksoft mb-2">
-                     Pages ({draft.pages.length}/{MAX_PAGES}). Landscape images of any size work. A3 (420 &times; 297 mm) is suggested. Large pages are resized to {FULL_WIDTH} px wide.
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {draft.pages.map((p, i) => (
-                <div key={p.key} className="border border-line rounded-[8px] overflow-hidden bg-paperdim">
-                  <div className="relative aspect-[420/297]">
-                    <img src={p.preview} alt={"Page " + (i + 1)} className="w-full h-full object-cover" />
-                    <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/70 text-white text-[10.5px] font-mono">{i + 1}</span>
-                    <button type="button" onClick={() => removePage(i)} aria-label={"Remove page " + (i + 1)}
-                      className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/70 text-white text-[12px] flex items-center justify-center">
-                      &#10005;
-                    </button>
-                  </div>
-                  <div className="flex items-center justify-between px-2 py-1.5">
-                    <button type="button" disabled={i === 0} onClick={() => movePage(i, -1)} aria-label="Move earlier"
-                      className="text-[13px] text-inksoft hover:text-ink disabled:opacity-30 px-1">&larr;</button>
-                    <button type="button" disabled={i === draft.pages.length - 1} onClick={() => movePage(i, 1)} aria-label="Move later"
-                      className="text-[13px] text-inksoft hover:text-ink disabled:opacity-30 px-1">&rarr;</button>
-                  </div>
-                </div>
-              ))}
-              {draft.pages.length < MAX_PAGES && (
-                <label htmlFor="pfFiles"
-                  className="aspect-[420/297] rounded-[8px] border border-dashed border-line flex flex-col items-center justify-center text-[12px] text-inksoft cursor-pointer hover:border-accent hover:text-ink">
-                  <Icon name="plus" size={20} />
-                  <span className="mt-1">Add pages</span>
+          {/* ── Conditional Content: PDF vs Images ── */}
+          {draft.format === "pdf" ? (
+            <div className="space-y-4 pt-2 border-t border-line">
+              <div>
+                <label className="text-[12px] text-ink font-semibold block mb-1.5">
+                  PDF Document (Max 10MB)
                 </label>
-              )}
+                <div className="border border-dashed border-line rounded-[10px] p-5 text-center bg-paper hover:border-accent transition-colors">
+                  <input
+                    id="pfPdfFile"
+                    type="file"
+                    accept="application/pdf"
+                    className="hidden"
+                    onChange={handlePdfSelect}
+                  />
+                  <label htmlFor="pfPdfFile" className="cursor-pointer block">
+                    <div className="text-[28px] mb-1">📄</div>
+                    {draft.pdfFileName ? (
+                      <div className="text-[13px] text-accent font-medium">
+                        Selected: <span className="underline">{draft.pdfFileName}</span>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="text-[13px] font-semibold text-ink">Click to upload PDF document</div>
+                        <div className="text-[11.5px] text-inksoft mt-1">Maximum file size: 10 MB</div>
+                      </>
+                    )}
+                  </label>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[12px] text-inksoft block mb-1.5">
+                  Cover Image (Optional): Upload a render or drawing to display on showcase cards
+                </label>
+                <div className="flex items-center gap-4">
+                  {draft.coverPreview ? (
+                    <div className="relative w-36 aspect-[16/10] rounded-[8px] overflow-hidden border border-line bg-paperdim shrink-0">
+                      <img src={draft.coverPreview} alt="Cover" className="w-full h-full object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => setDraft({ ...draft, coverFile: null, coverPreview: "" })}
+                        className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 text-white text-[11px] flex items-center justify-center"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ) : null}
+
+                  <label
+                    htmlFor="pfCoverFile"
+                    className="cursor-pointer px-3.5 py-2 rounded-[8px] border border-line bg-paper text-ink text-[12.5px] font-medium hover:border-accent hover:text-accent transition-colors inline-flex items-center gap-1.5"
+                  >
+                    <span>🖼️</span> {draft.coverPreview ? "Change cover image" : "Upload cover image"}
+                  </label>
+                  <input
+                    id="pfCoverFile"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={handleCoverSelect}
+                  />
+                </div>
+              </div>
             </div>
-            <input id="pfFiles" name="pfFiles" type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={addFiles} />
-          </div>
+          ) : (
+            <div className="pt-2 border-t border-line">
+              <div className="text-[12px] text-inksoft mb-2.5">
+                Pages ({draft.pages.length}/{MAX_PAGES}). Landscape architectural pages work best (16:10 or A3 landscape).
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {draft.pages.map((p, i) => (
+                  <div key={p.key} className="border border-line rounded-[8px] overflow-hidden bg-paperdim">
+                    <div className="relative aspect-[16/10]">
+                      <img src={p.preview} alt={"Page " + (i + 1)} className="w-full h-full object-cover" />
+                      <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/70 text-white text-[10px] font-mono">{i + 1}</span>
+                      <button
+                        type="button"
+                        onClick={() => removePage(i)}
+                        aria-label={"Remove page " + (i + 1)}
+                        className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/70 text-white text-[11px] flex items-center justify-center"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    <div className="flex items-center justify-between px-2 py-1.5">
+                      <button
+                        type="button"
+                        disabled={i === 0}
+                        onClick={() => movePage(i, -1)}
+                        aria-label="Move earlier"
+                        className="text-[13px] text-inksoft hover:text-ink disabled:opacity-30 px-1"
+                      >
+                        ←
+                      </button>
+                      <button
+                        type="button"
+                        disabled={i === draft.pages.length - 1}
+                        onClick={() => movePage(i, 1)}
+                        aria-label="Move later"
+                        className="text-[13px] text-inksoft hover:text-ink disabled:opacity-30 px-1"
+                      >
+                        →
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                {draft.pages.length < MAX_PAGES && (
+                  <label
+                    htmlFor="pfFiles"
+                    className="aspect-[16/10] rounded-[8px] border border-dashed border-line flex flex-col items-center justify-center text-[12px] text-inksoft cursor-pointer hover:border-accent hover:text-ink bg-paper"
+                  >
+                    <Icon name="plus" size={20} />
+                    <span className="mt-1">Add pages</span>
+                  </label>
+                )}
+              </div>
+              <input
+                id="pfFiles"
+                name="pfFiles"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                className="hidden"
+                onChange={addFiles}
+              />
+            </div>
+          )}
 
           {error && <p className="text-[12.5px] text-red-500">{error}</p>}
-          {saving && <p className="text-[12.5px] text-accent">{saving}</p>}
+          {saving && <p className="text-[12.5px] text-accent font-medium animate-pulse">{saving}</p>}
 
-          <div className="flex gap-2">
+          <div className="flex gap-2.5 pt-2">
             <button type="button" onClick={save} disabled={!!saving} className={btnPrimary}>
-              <Icon name="check" size={16} /> {saving ? "Please wait\u2026" : "Save portfolio"}
+              <Icon name="check" size={16} /> {saving ? "Saving…" : "Save portfolio"}
             </button>
             <button type="button" onClick={cancelDraft} disabled={!!saving} className={btnGhost}>
               Cancel
@@ -356,57 +689,92 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
         </div>
       )}
 
+      {/* ── Portfolio Items Grid ── */}
       {items.length === 0 && !draft ? (
         <div className="rounded-[12px] border border-dashed border-line py-12 text-center text-[13.5px] text-inksoft">
-          No portfolio yet. Add your first one so firms can see your work.
+          No portfolio yet. Add your first one so firms and clients can view your work.
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {items.map((item) => {
-            const pages = getPages(item);
-            const cover = pages[0] ? storageUrl(supabase, pages[0].thumb) : "";
+            const isPdf = isPdfItem(item);
+            const pages = isPdf ? [] : getPages(item);
+            const cover = isPdf
+              ? (item.thumb_paths?.[0] ? storageUrl(supabase, item.thumb_paths[0]) : "")
+              : (pages[0] ? storageUrl(supabase, pages[0].thumb) : "");
             const isFeatured = featuredId === item.id;
+
             return (
-              <div key={item.id} className={`border rounded-[12px] bg-paper overflow-hidden ${isFeatured ? "border-accent ring-1 ring-accent" : "border-line"}`}>
-                <button type="button" onClick={() => setViewing(item)} className="block w-full text-left" aria-label={"View " + item.title}>
-                  <div className="relative aspect-[420/297] bg-paperdim">
-                    {cover && <img src={cover} alt={item.title} loading="lazy" className="w-full h-full object-cover" />}
-                    <span className="absolute bottom-2 right-2 px-2.5 py-1 rounded-full bg-black/65 text-white text-[11px] font-mono">
-                      {pages.length} {pages.length === 1 ? "page" : "pages"}
-                    </span>
-                    {isFeatured && (
-                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded-[4px] bg-accent text-white text-[11px] font-medium tracking-wide">
+              <div
+                key={item.id}
+                className={`border rounded-[14px] bg-paper overflow-hidden flex flex-col justify-between transition-all hover:border-accent/40 ${
+                  isFeatured ? "border-accent ring-1 ring-accent" : "border-line"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setViewing(item)}
+                  className="block w-full text-left relative aspect-[16/10] bg-paperdim overflow-hidden group"
+                  aria-label={"View " + item.title}
+                >
+                  {cover ? (
+                    <img src={cover} alt={item.title} loading="lazy" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center text-inksoft">
+                      <span className="text-[24px] mb-1">{isPdf ? "📄" : "🖼️"}</span>
+                      <span className="text-[11.5px] font-medium">{isPdf ? "PDF Document" : "No preview"}</span>
+                    </div>
+                  )}
+
+                  <div className="absolute top-2 inset-x-2 flex items-center justify-between gap-2 pointer-events-none">
+                    {isFeatured ? (
+                      <span className="px-2 py-0.5 rounded-[4px] bg-accent text-white text-[10.5px] font-semibold tracking-wide shadow-sm">
                         Featured
+                      </span>
+                    ) : <span />}
+
+                    {isPdf ? (
+                      <span className="px-2 py-0.5 rounded-full bg-accent text-white text-[10px] font-mono font-bold tracking-wider shadow-sm flex items-center gap-1">
+                        <span>📄</span> PDF
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-full bg-black/65 text-white text-[10.5px] font-mono">
+                        {pages.length} {pages.length === 1 ? "page" : "pages"}
                       </span>
                     )}
                   </div>
                 </button>
-                <div className="p-4">
-                  <h3 className="font-display font-bold text-[15px] text-ink break-words">{item.title}</h3>
-                  {item.category && <p className="text-[12.5px] text-inksoft mt-0.5">{item.category}</p>}
+
+                <div className="p-4 flex-1 flex flex-col justify-between">
+                  <div>
+                    <h3 className="font-display font-bold text-[14.5px] text-ink break-words line-clamp-1">{item.title}</h3>
+                    {item.category && <p className="text-[12px] text-inksoft mt-0.5">{item.category}</p>}
+                  </div>
+
                   <div className="flex items-center justify-between gap-2 mt-4 pt-3 border-t border-line flex-wrap">
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2.5">
                       <button type="button" onClick={() => setViewing(item)} className={btnText + " !text-accent hover:!text-ink"}>
-                        <Icon name="eye" size={15} /> View
+                        <Icon name="eye" size={14} /> View
                       </button>
                       <button type="button" onClick={() => startEdit(item)} disabled={!!draft} className={btnText}>
-                        <Icon name="pencil" size={15} /> Edit
+                        <Icon name="pencil" size={14} /> Edit
                       </button>
                       <button type="button" onClick={() => remove(item)} disabled={!!draft} className={btnText + " hover:!text-red-500"}>
-                        <Icon name="trash" size={15} /> Delete
+                        <Icon name="trash" size={14} /> Delete
                       </button>
                     </div>
+
                     <button
                       type="button"
                       onClick={() => toggleFeatured(item.id)}
                       disabled={!!draft}
-                      className={`text-[12px] font-medium px-2.5 py-1 rounded-[4px] transition-colors border ${
+                      className={`text-[11.5px] font-medium px-2 py-1 rounded-[4px] transition-colors border ${
                         isFeatured
                           ? "bg-accent/10 border-accent text-accent hover:bg-accent/20"
                           : "border-line text-inksoft hover:text-ink hover:border-ink"
                       }`}
                     >
-                      {isFeatured ? "Featured" : "Feature this"}
+                      {isFeatured ? "Featured" : "Feature"}
                     </button>
                   </div>
                 </div>
@@ -416,7 +784,14 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
         </div>
       )}
 
-      {viewing && <PortfolioViewer item={viewing} owner={{ id: userId, name: ownerName }} supabase={supabase} onClose={() => setViewing(null)} />}
+      {viewing && (
+        <PortfolioViewer
+          item={viewing}
+          owner={{ id: userId, name: ownerName }}
+          supabase={supabase}
+          onClose={() => setViewing(null)}
+        />
+      )}
     </section>
   );
 }

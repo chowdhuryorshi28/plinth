@@ -10,6 +10,7 @@ import ReportButton from "../../../components/ReportButton";
 import VerifiedBadge from "../../../components/VerifiedBadge";
 import SkillScores from "../../../components/SkillScores";
 import { notifyAdmins } from "../../../lib/notifications";
+import { checkIsAdmin } from "../../../lib/admin";
 
 // Clean UI icons matching the Profile page conventions
 function Icon({ name, size = 16, className = "" }) {
@@ -306,11 +307,26 @@ export default function ProjectDetailPage() {
 
   return (
     <div className="max-w-4xl mx-auto px-5 md:px-8 py-8 space-y-6">
-      {p.hidden && (
+      {p.hidden && p.status !== "direct" && (
         <div className="border border-red-500 rounded-[14px] bg-red-950/20 px-5 py-4 text-[13.5px] text-ink">
           {p.hidden_kind === "suspension"
             ? "This project is hidden from other people while your account is suspended."
             : "This project was removed from public view by Plinth" + (p.hidden_reason ? ": " + p.hidden_reason : ".")}
+        </div>
+      )}
+      {p.status === "direct" && (
+        <div className="border border-accent/30 rounded-[14px] bg-accent/10 px-5 py-4 text-[13.5px] text-ink flex items-center justify-between gap-4">
+          <div>
+            <div className="font-semibold text-accent">Direct In-Chat Project</div>
+            <div className="text-[12px] text-inksoft mt-0.5">This project is controlled directly inside your chat conversation.</div>
+          </div>
+          <button
+            type="button"
+            onClick={() => router.push("/messages")}
+            className="btn-press shrink-0 px-3.5 py-1.5 rounded-[8px] bg-accent text-white font-medium text-[12px]"
+          >
+            Go to Messages
+          </button>
         </div>
       )}
 
@@ -1154,37 +1170,81 @@ function OfferForm({ project, user, supabase, onOfferSubmitted }) {
 
 function DeleteButton({ project, router, supabase }) {
   const [user, setUser] = useState(undefined);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => setUser(data?.user || null));
+    supabase.auth.getUser().then(async ({ data }) => {
+      const u = data?.user || null;
+      setUser(u);
+      if (u) {
+        const admin = await checkIsAdmin(supabase);
+        setIsAdmin(admin);
+      }
+    });
   }, []);
 
-  if (!user || user.id !== project.owner_id) return null;
+  const isOwner = user && user.id === project.owner_id;
+  if (!user || (!isOwner && !isAdmin)) return null;
 
   async function handleDelete() {
     setDeleting(true);
-    // Notify admins of project cancellation/deletion
-    await notifyAdmins(supabase, {
-      message: `🗑️ Project cancelled / deleted: "${project.title}" by ${user.email || "owner"}.`,
-      link: "/admin/overview",
-    });
-    await supabase.from("projects").delete().eq("id", project.id);
-    router.push("/dashboard");
+    try {
+      // 1. Try atomic admin_delete_project RPC first (handles foreign keys & cascade safely)
+      const { error: rpcErr } = await supabase.rpc("admin_delete_project", {
+        p_project_id: project.id,
+      });
+
+      if (rpcErr) {
+        console.warn("admin_delete_project RPC fallback:", rpcErr.message);
+        // Fallback: direct table delete
+        const { error: delErr } = await supabase.from("projects").delete().eq("id", project.id);
+        if (delErr) {
+          window.alert("Failed to delete project: " + delErr.message);
+          setDeleting(false);
+          return;
+        }
+      }
+
+      // Notify admins of project cancellation/deletion
+      await notifyAdmins(supabase, {
+        message: `🗑️ Post deleted: "${project.title}" by ${isAdmin && !isOwner ? "Admin" : "owner"} (${user.email || user.id}).`,
+        link: "/admin/overview",
+      });
+
+      router.push(isAdmin && !isOwner ? "/" : "/dashboard");
+    } catch (err) {
+      console.error("Delete error:", err);
+      window.alert("Failed to delete post: " + (err.message || "Unknown error"));
+      setDeleting(false);
+    }
   }
 
   if (confirming) {
     return (
-      <div className="border border-red-500/30 rounded-[14px] bg-red-950/20 p-4 text-center space-y-3">
-        <p className="text-[13px] text-red-300">Delete this project? This can&apos;t be undone.</p>
+      <div className={`border rounded-[14px] p-4 text-center space-y-3 ${
+        isAdmin && !isOwner
+          ? "border-red-500/40 bg-red-950/30"
+          : "border-red-500/30 bg-red-950/20"
+      }`}>
+        {isAdmin && !isOwner && (
+          <div className="flex items-center justify-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-red-400">
+            <span>🛡️ Admin Action</span>
+          </div>
+        )}
+        <p className="text-[13px] text-red-300">
+          {isAdmin && !isOwner
+            ? `Admin: Permanently delete post "${project.title}"? This cannot be undone.`
+            : "Delete this project? This can't be undone."}
+        </p>
         <div className="flex gap-2 justify-center">
           <button
             onClick={handleDelete}
             disabled={deleting}
             className="bg-red-600 hover:bg-red-500 text-white text-[13px] font-medium px-4 py-2 rounded-[8px] disabled:opacity-50 transition-colors"
           >
-            {deleting ? "Deleting…" : "Yes, delete"}
+            {deleting ? "Deleting…" : isAdmin && !isOwner ? "Yes, delete (Admin)" : "Yes, delete"}
           </button>
           <button
             onClick={() => setConfirming(false)}
@@ -1200,9 +1260,23 @@ function DeleteButton({ project, router, supabase }) {
   return (
     <button
       onClick={() => setConfirming(true)}
-      className="w-full text-[12.5px] text-inksoft hover:text-red-400 underline transition-colors text-center"
+      className={`w-full text-[12.5px] transition-colors text-center ${
+        isAdmin && !isOwner
+          ? "py-2 px-3 rounded-[8px] border border-red-500/30 bg-red-950/20 text-red-400 hover:bg-red-900/30 hover:border-red-500 font-medium flex items-center justify-center gap-1.5"
+          : "text-inksoft hover:text-red-400 underline"
+      }`}
     >
-      Delete this project
+      {isAdmin && !isOwner ? (
+        <>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="3 6 5 6 21 6"></polyline>
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+          </svg>
+          <span>Delete this post (Admin)</span>
+        </>
+      ) : (
+        "Delete this project"
+      )}
     </button>
   );
 }

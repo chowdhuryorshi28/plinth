@@ -63,6 +63,26 @@ export default function AdminHiddenProjectsPage() {
     await load();
   }
 
+  async function deletePermanently(r) {
+    if (busyId) return;
+    if (!window.confirm("Admin: Permanently delete \u201C" + (r.title || "this project") + "\u201D? This will remove all associated proposals, messages, and data. Cannot be undone.")) return;
+    setBusyId(r.project_id);
+    setError("");
+    const { error: rpcError } = await supabase.rpc("admin_delete_project", {
+      p_project_id: r.project_id,
+    });
+    setBusyId("");
+    if (rpcError) {
+      console.warn("admin_delete_project RPC fallback:", rpcError);
+      const { error: delError } = await supabase.from("projects").delete().eq("id", r.project_id);
+      if (delError) {
+        setError(delError.message);
+        return;
+      }
+    }
+    await load();
+  }
+
   if (allowed === undefined) {
     return <div className="max-w-4xl mx-auto px-5 py-16 text-inksoft">Checking access&hellip;</div>;
   }
@@ -102,10 +122,14 @@ export default function AdminHiddenProjectsPage() {
               {r.owner_suspended && (
                 <p className="text-[12.5px] text-[var(--amber)] mt-3">The owner&apos;s account is suspended. Restore the account first.</p>
               )}
-              <div className="mt-4">
+              <div className="mt-4 flex items-center gap-2">
                 <button type="button" disabled={busyId === r.project_id || r.owner_suspended} onClick={() => restore(r)}
                   className="btn-press bg-ink text-paper hover:bg-accent text-[13px] font-medium px-4 py-2 rounded-[4px] disabled:opacity-40">
                   {busyId === r.project_id ? "Saving\u2026" : "Restore project"}
+                </button>
+                <button type="button" disabled={busyId === r.project_id} onClick={() => deletePermanently(r)}
+                  className="btn-press bg-red-600 hover:bg-red-700 text-white text-[13px] font-medium px-4 py-2 rounded-[4px] disabled:opacity-40 transition-colors">
+                  Delete permanently
                 </button>
               </div>
             </div>

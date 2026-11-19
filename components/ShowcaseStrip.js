@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { createClient } from "../lib/supabase/client";
 import { storageUrl } from "../lib/portfolio";
@@ -9,6 +9,8 @@ export default function ShowcaseStrip() {
   const supabase = createClient();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [activeSlide, setActiveSlide] = useState(0);
+  const sliderRef = useRef(null);
 
   useEffect(() => {
     supabase
@@ -20,7 +22,6 @@ export default function ShowcaseStrip() {
       })
       .then(({ data, error }) => {
         if (!error && Array.isArray(data)) {
-          // Only show if there are actual votes cast this month
           const active = data.filter((d) => Number(d.weighted_votes || 0) > 0);
           setItems(active);
         }
@@ -29,72 +30,148 @@ export default function ShowcaseStrip() {
       .catch(() => setLoading(false));
   }, []);
 
-  if (loading || items.length === 0) {
-    return null; // Keep light: do not disturb layout if no votes yet
+  /* Track active slide on mobile scroll */
+  useEffect(() => {
+    const el = sliderRef.current;
+    if (!el) return;
+    function onScroll() {
+      if (el.clientWidth === 0) return;
+      setActiveSlide(Math.round(el.scrollLeft / el.clientWidth));
+    }
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, [items.length]);
+
+  function goTo(i) {
+    const el = sliderRef.current;
+    if (!el) return;
+    el.scrollTo({ left: i * el.clientWidth, behavior: "smooth" });
+  }
+
+  if (loading || items.length === 0) return null;
+
+  /* Shared card renderer */
+  function Card({ item, index, mobile }) {
+    const thumbUrl = item.thumb ? storageUrl(supabase, item.thumb) : "";
+    const rank = Number(item.rank) || index + 1;
+    const votes = Number(item.weighted_votes || 0);
+
+    return (
+      <Link
+        href="/showcase"
+        className={`group relative bg-surface border border-line rounded-[14px] overflow-hidden flex flex-col shadow-sm transition-all duration-200 ${
+          mobile
+            ? "hover:border-accent/50"
+            : "hover:border-accent/50 hover:shadow-lg"
+        }`}
+      >
+        {/* Cover — 16:9 */}
+        <div className="relative aspect-video bg-paperdim overflow-hidden">
+          {thumbUrl ? (
+            <img
+              src={thumbUrl}
+              alt={item.title}
+              loading="lazy"
+              className={`w-full h-full object-cover ${mobile ? "" : "group-hover:scale-[1.03] transition-transform duration-500"}`}
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center text-inksoft text-[12px] font-mono">
+              No preview
+            </div>
+          )}
+
+          {/* Rank badge */}
+          <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-accent text-white font-mono text-[11px] font-bold shadow-lg">
+            #{rank}
+          </span>
+
+          {/* Vote count */}
+          {votes > 0 && (
+            <span className="absolute top-3 right-3 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-sm text-white text-[11px] font-mono border border-white/15 shadow">
+              ♥ {votes}
+            </span>
+          )}
+        </div>
+
+        {/* Info row */}
+        <div className="px-4 py-3.5 flex items-center gap-3 min-w-0 bg-surface border-t border-line">
+          <Avatar tag={initials(item.owner_name)} size={28} />
+          <div className="min-w-0 flex-1">
+            <p className="text-ink text-[13.5px] font-semibold leading-tight truncate group-hover:text-accent transition-colors">
+              {item.title}
+            </p>
+            <p className="text-inksoft text-[12px] truncate mt-[3px]">
+              {item.owner_name}
+            </p>
+          </div>
+        </div>
+      </Link>
+    );
   }
 
   return (
-    <section className="bg-surface border-b border-line py-6 overflow-hidden">
+    <section className="bg-surface border-b border-line py-8 overflow-hidden">
       <div className="max-w-[1400px] mx-auto px-5 md:px-8">
-        <div className="flex items-center justify-between gap-4 mb-4">
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-accent animate-pulse" aria-hidden="true" />
-            <h2 className="font-display font-bold text-[16px] text-ink">
-              Top Showcase Portfolios This Month
+
+        {/* Section header */}
+        <div className="flex items-center justify-between gap-4 mb-6">
+          <div className="flex items-center gap-2.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" aria-hidden="true" />
+            <h2 className="font-semibold text-[15px] text-ink tracking-tight">
+              Top This Month
             </h2>
           </div>
           <Link
             href="/showcase"
-            className="text-[12.5px] font-medium text-accent hover:underline shrink-0"
+            className="text-[12.5px] font-medium text-accent hover:opacity-70 transition-opacity shrink-0"
           >
-            View full Showcase &rarr;
+            View all →
           </Link>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3.5">
-          {items.map((item, index) => {
-            const thumbUrl = item.thumb ? storageUrl(supabase, item.thumb) : "";
-            const rank = Number(item.rank) || index + 1;
-
-            return (
-              <Link
+        {/* ── MOBILE: full-width snap carousel (hidden on lg+) ── */}
+        <div className="lg:hidden">
+          <div
+            ref={sliderRef}
+            className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar -mx-5 px-5 gap-4"
+          >
+            {items.map((item, index) => (
+              <div
                 key={item.item_id || item.id}
-                href="/showcase"
-                className="group card-lift bg-paper border border-line rounded-[10px] overflow-hidden flex flex-col hover:border-accent/50 transition-all"
+                className="snap-center shrink-0 w-[calc(100vw-48px)]"
               >
-                <div className="relative aspect-[420/297] bg-paperdim overflow-hidden">
-                  {thumbUrl ? (
-                    <img
-                      src={thumbUrl}
-                      alt={item.title}
-                      loading="lazy"
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center text-inksoft text-[11px]">
-                      No preview
-                    </div>
-                  )}
-                  <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-accent text-white font-mono text-[10px] font-bold shadow-md">
-                    #{rank}
-                  </span>
-                </div>
+                <Card item={item} index={index} mobile={true} />
+              </div>
+            ))}
+          </div>
 
-                <div className="p-2.5 flex-1 flex flex-col justify-between">
-                  <h3 className="font-display font-semibold text-[13px] text-ink line-clamp-1 group-hover:text-accent transition-colors">
-                    {item.title}
-                  </h3>
-                  <div className="flex items-center gap-1.5 mt-2 pt-2 border-t border-line/60">
-                    <Avatar tag={initials(item.owner_name)} size={18} />
-                    <span className="text-[11.5px] text-inksoft truncate">
-                      {item.owner_name}
-                    </span>
-                  </div>
-                </div>
-              </Link>
-            );
-          })}
+          {/* Dot indicators */}
+          {items.length > 1 && (
+            <div className="flex justify-center gap-1.5 mt-4">
+              {items.map((_, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => goTo(i)}
+                  aria-label={`Slide ${i + 1}`}
+                  className={`rounded-full transition-all duration-200 ${
+                    i === activeSlide
+                      ? "w-5 h-1.5 bg-accent"
+                      : "w-1.5 h-1.5 bg-line hover:bg-inksoft"
+                  }`}
+                />
+              ))}
+            </div>
+          )}
         </div>
+
+        {/* ── DESKTOP: 3-col grid (lg+) ── */}
+        <div className="hidden lg:grid grid-cols-3 gap-5">
+          {items.map((item, index) => (
+            <Card key={item.item_id || item.id} item={item} index={index} mobile={false} />
+          ))}
+        </div>
+
       </div>
     </section>
   );

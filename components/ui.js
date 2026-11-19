@@ -113,6 +113,7 @@ export const StatusBadge = ({ status }) => {
     open: { label: "Open", cls: "bg-emerald-500/10 text-emerald-600 border-emerald-500/20" },
     in_progress: { label: "In Progress", cls: "bg-amber-500/10 text-amber-600 border-amber-500/20" },
     completed: { label: "Completed", cls: "bg-inksoft/10 text-inksoft border-inksoft/20" },
+    direct: { label: "Direct (In-Chat)", cls: "bg-accent/10 text-accent border-accent/20" },
   };
   const s = map[status] || map.open;
   return (

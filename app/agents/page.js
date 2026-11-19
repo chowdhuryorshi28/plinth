@@ -11,6 +11,7 @@ import {
 } from "../../components/ui";
 import VerifiedBadge from "../../components/VerifiedBadge";
 import PortfolioViewer from "../../components/PortfolioViewer";
+import VoteButton from "../../components/VoteButton";
 import SearchSuggest from "../../components/SearchSuggest";
 import SkillScores from "../../components/SkillScores";
 import { PORTFOLIO_CATEGORIES, getPages, storageUrl } from "../../lib/portfolio";
@@ -38,6 +39,26 @@ export default function ExpertsDirectoryPage() {
   const [sortBy, setSortBy] = useState("best_match");
 
   const [viewingPortfolio, setViewingPortfolio] = useState(null);
+  const [user, setUser] = useState(null);
+  const [currentUserProfile, setCurrentUserProfile] = useState(null);
+  const [settings, setSettings] = useState(null);
+  const [myVotes, setMyVotes] = useState({});
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => {
+      const u = data?.user || null;
+      setUser(u);
+      if (u) {
+        supabase
+          .from("profiles")
+          .select("id, email_verified, created_at, suspended_at")
+          .eq("id", u.id)
+          .single()
+          .then(({ data: p }) => setCurrentUserProfile(p || null));
+      }
+    });
+    supabase.rpc("get_showcase_settings").then(({ data }) => setSettings(data || null));
+  }, []);
 
   // Load a page of experts plus batched portfolios and skill scores
   async function fetchExpertsBatch(pageIndex, isInitial = false) {
@@ -633,24 +654,35 @@ export default function ExpertsDirectoryPage() {
                 {/* RIGHT: Featured Portfolio (Desktop) */}
                 {portfolio && coverThumb ? (
                   <div className="hidden md:block w-72 shrink-0 self-center">
-                    <button
-                      type="button"
-                      onClick={() => setViewingPortfolio(portfolio)}
-                      className="group block w-full text-left rounded-[10px] overflow-hidden border border-line bg-paperdim hover:border-accent/50 transition-all card-lift"
-                      aria-label={"View portfolio " + (portfolio.title || "")}
-                    >
-                      <div className="relative aspect-[16/10] bg-paperdim overflow-hidden">
+                    <div className="group block w-full text-left rounded-[10px] overflow-hidden border border-line bg-paperdim hover:border-accent/50 transition-all card-lift relative">
+                      <div
+                        onClick={() => setViewingPortfolio(portfolio)}
+                        className="relative aspect-[16/10] bg-paperdim overflow-hidden cursor-pointer"
+                      >
                         <img
                           src={coverThumb}
                           alt={portfolio.title || "Portfolio"}
                           loading="lazy"
                           className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200"
                         />
-                        <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-black/70 text-white text-[10.5px] font-mono">
+                        <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-black/70 text-white text-[10.5px] font-mono pointer-events-none">
                           {portfolioPages.length} {portfolioPages.length === 1 ? "page" : "pages"}
                         </span>
+                        <div onClick={(e) => e.stopPropagation()} className="absolute top-2 right-2 z-10">
+                          <VoteButton
+                            itemId={portfolio.id}
+                            ownerId={item.id}
+                            user={user}
+                            profile={currentUserProfile}
+                            settings={settings}
+                            initialVoted={myVotes[portfolio.id] || false}
+                            onVoteChange={(v) => setMyVotes((prev) => ({ ...prev, [portfolio.id]: v }))}
+                            variant="like"
+                            showCount={true}
+                          />
+                        </div>
                       </div>
-                      <div className="p-3">
+                      <div onClick={() => setViewingPortfolio(portfolio)} className="p-3 cursor-pointer">
                         <div className="font-display font-bold text-[13.5px] text-ink truncate group-hover:text-accent transition-colors">
                           {portfolio.title || "Portfolio"}
                         </div>
@@ -661,7 +693,7 @@ export default function ExpertsDirectoryPage() {
                           </span>
                         </div>
                       </div>
-                    </button>
+                    </div>
                   </div>
                 ) : (
                   <div className="hidden md:flex w-72 shrink-0 items-center justify-center border border-dashed border-line rounded-[10px] bg-paperdim/20 p-6 text-center text-inksoft self-stretch">
@@ -692,9 +724,25 @@ export default function ExpertsDirectoryPage() {
       {viewingPortfolio && (
         <PortfolioViewer
           item={viewingPortfolio}
-          owner={{ id: viewingPortfolio.profile_id }}
+          owner={{
+            id: viewingPortfolio.profile_id,
+            name: experts.find((e) => e.id === viewingPortfolio.profile_id)?.display_name,
+          }}
           supabase={supabase}
           onClose={() => setViewingPortfolio(null)}
+          voteButton={
+            <VoteButton
+              itemId={viewingPortfolio.id}
+              ownerId={viewingPortfolio.profile_id}
+              user={user}
+              profile={currentUserProfile}
+              settings={settings}
+              initialVoted={myVotes[viewingPortfolio.id] || false}
+              onVoteChange={(v) => setMyVotes((prev) => ({ ...prev, [viewingPortfolio.id]: v }))}
+              size="sm"
+              dark={true}
+            />
+          }
         />
       )}
     </div>

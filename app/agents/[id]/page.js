@@ -12,6 +12,7 @@ import { startOrOpenThread } from "../../../lib/chat";
 import ReportButton from "../../../components/ReportButton";
 import VerifiedBadge from "../../../components/VerifiedBadge";
 import PortfolioViewer from "../../../components/PortfolioViewer";
+import VoteButton from "../../../components/VoteButton";
 import SkillScores from "../../../components/SkillScores";
 import { getPages, storageUrl } from "../../../lib/portfolio";
 import { EducationList } from "../../../components/EducationManager";
@@ -31,9 +32,27 @@ export default function AgentPublicProfilePage() {
   const [viewing, setViewing] = useState(null);
   const [education, setEducation] = useState([]);
   const [showcaseBadge, setShowcaseBadge] = useState(null);
+  const [currentUserProfile, setCurrentUserProfile] = useState(null);
+  const [settings, setSettings] = useState(null);
+  const [myVotes, setMyVotes] = useState({});
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => setUser(data?.user || null));
+    supabase.auth.getUser().then(({ data }) => {
+      const u = data?.user || null;
+      setUser(u);
+      if (u) {
+        supabase
+          .from("profiles")
+          .select("id, email_verified, created_at, suspended_at, display_name")
+          .eq("id", u.id)
+          .single()
+          .then(({ data: p }) => setCurrentUserProfile(p || null));
+      }
+    });
+
+    supabase.rpc("get_showcase_settings").then(({ data }) => {
+      setSettings(data || null);
+    });
   }, []);
 
   useEffect(() => {
@@ -47,7 +66,24 @@ export default function AgentPublicProfilePage() {
       });
     supabase.from("portfolio_items").select("*").eq("profile_id", id)
       .order("created_at", { ascending: false })
-      .then(({ data }) => setPortfolio(data || []));
+      .then(({ data }) => {
+        const items = data || [];
+        setPortfolio(items);
+        if (items.length > 0) {
+          supabase
+            .rpc("get_my_vote_status", { p_item_ids: items.map((x) => x.id) })
+            .then(({ data: vData }) => {
+              if (Array.isArray(vData)) {
+                const map = {};
+                vData.forEach((r) => {
+                  map[r.item_id] = r.voted;
+                });
+                setMyVotes(map);
+              }
+            })
+            .catch(() => {});
+        }
+      });
     supabase.from("profile_education").select("*").eq("profile_id", id)
       .order("end_year", { ascending: false, nullsFirst: true })
       .order("start_year", { ascending: false })
@@ -330,6 +366,19 @@ export default function AgentPublicProfilePage() {
             owner={{ id: id, name: agent.display_name, avatar: agent.avatar_url }}
             supabase={supabase}
             onClose={() => setViewing(null)}
+            voteButton={
+              <VoteButton
+                itemId={viewing.id}
+                ownerId={id}
+                user={user}
+                profile={currentUserProfile}
+                settings={settings}
+                initialVoted={myVotes[viewing.id] || false}
+                onVoteChange={(v) => setMyVotes((prev) => ({ ...prev, [viewing.id]: v }))}
+                size="sm"
+                dark={true}
+              />
+            }
           />
         )}
 
@@ -363,11 +412,26 @@ export default function AgentPublicProfilePage() {
                       View portfolio
                     </span>
                   </div>
-                  <div className="p-4">
-                    <h3 className="font-display font-semibold text-[14.5px] text-ink break-words">{item.title}</h3>
-                    {item.category && (
-                      <p className="text-[12px] text-inksoft mt-1">{item.category}</p>
-                    )}
+                  <div className="p-4 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="font-display font-semibold text-[14.5px] text-ink break-words">{item.title}</h3>
+                      {item.category && (
+                        <p className="text-[12px] text-inksoft mt-1 truncate">{item.category}</p>
+                      )}
+                    </div>
+                    <div onClick={(e) => e.stopPropagation()} className="shrink-0">
+                      <VoteButton
+                        itemId={item.id}
+                        ownerId={id}
+                        user={user}
+                        profile={currentUserProfile}
+                        settings={settings}
+                        initialVoted={myVotes[item.id] || false}
+                        onVoteChange={(v) => setMyVotes((prev) => ({ ...prev, [item.id]: v }))}
+                        variant="like"
+                        showCount={true}
+                      />
+                    </div>
                   </div>
                 </button>
               );

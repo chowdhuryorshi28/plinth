@@ -76,6 +76,57 @@ export default function ShowcasePage() {
     fetchData(true);
   }, [activeTab, selectedCategory, selectedUniversity]);
 
+  async function fetchPortfolioFallback(category, limit, offset) {
+    try {
+      let q = supabase
+        .from("portfolio_items")
+        .select("id, title, category, image_path, image_paths, thumb_paths, profile_id, description, project_date, pdf_path, file_type")
+        .order("created_at", { ascending: false })
+        .range(offset, offset + limit - 1);
+      if (category && category !== "All") {
+        q = q.eq("category", category);
+      }
+      const { data: fbData, error: fbErr } = await q;
+      if (fbErr || !fbData) return [];
+
+      const profileIds = [...new Set(fbData.map((it) => it.profile_id).filter(Boolean))];
+      const profileMap = {};
+      if (profileIds.length > 0) {
+        const { data: profs } = await supabase
+          .from("profiles")
+          .select("id, display_name, email_verified")
+          .in("id", profileIds);
+        (profs || []).forEach((p) => {
+          profileMap[p.id] = p;
+        });
+      }
+
+      return fbData.map((it, idx) => ({
+        item_id: it.id,
+        id: it.id,
+        title: it.title,
+        category: it.category,
+        description: it.description,
+        project_date: it.project_date,
+        thumb: it.thumb_paths?.[0] || it.image_path,
+        image_path: it.image_path,
+        image_paths: it.image_paths,
+        thumb_paths: it.thumb_paths,
+        pdf_path: it.pdf_path,
+        file_type: it.file_type,
+        owner_id: it.profile_id,
+        owner_name: profileMap[it.profile_id]?.display_name || "Architect",
+        owner_verified: profileMap[it.profile_id]?.email_verified || false,
+        weighted_votes: 0,
+        votes_7d: 0,
+        lifetime_votes: 0,
+        rank: offset + idx + 1,
+      }));
+    } catch (_) {
+      return [];
+    }
+  }
+
   async function fetchData(reset = false) {
     if (reset) {
       setLoading(true);
@@ -93,8 +144,11 @@ export default function ShowcasePage() {
           p_offset: reset ? 0 : hallItems.length,
         });
 
-        if (err) throw err;
-        const res = data || [];
+        let res = data || [];
+        if (err) {
+          console.warn("get_showcase_hall RPC warning:", err);
+          res = [];
+        }
         setHallItems(reset ? res : [...hallItems, ...res]);
         setHasMore(res.length === 24);
       } else if (activeTab === "rising") {
@@ -103,8 +157,12 @@ export default function ShowcasePage() {
           p_offset: currentOffset,
         });
 
-        if (err) throw err;
-        const res = data || [];
+        let res = data || [];
+        if (err) {
+          console.warn("get_showcase_rising RPC warning:", err);
+          res = await fetchPortfolioFallback(null, PAGE_SIZE, currentOffset);
+        }
+
         const next = reset ? res : [...items, ...res];
         setItems(next);
         setHasMore(res.length === PAGE_SIZE);
@@ -118,8 +176,12 @@ export default function ShowcasePage() {
           p_offset: currentOffset,
         });
 
-        if (err) throw err;
-        const res = data || [];
+        let res = data || [];
+        if (err) {
+          console.warn("get_showcase_by_university RPC warning:", err);
+          res = await fetchPortfolioFallback(null, PAGE_SIZE, currentOffset);
+        }
+
         const next = reset ? res : [...items, ...res];
         setItems(next);
         setHasMore(res.length === PAGE_SIZE);
@@ -134,8 +196,12 @@ export default function ShowcasePage() {
           p_offset: currentOffset,
         });
 
-        if (err) throw err;
-        const res = data || [];
+        let res = data || [];
+        if (err) {
+          console.warn("get_showcase_top RPC warning:", err);
+          res = await fetchPortfolioFallback(cat, PAGE_SIZE, currentOffset);
+        }
+
         const next = reset ? res : [...items, ...res];
         setItems(next);
         setHasMore(res.length === PAGE_SIZE);
@@ -360,67 +426,59 @@ export default function ShowcasePage() {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8">
                     {winners.map((w) => {
                       const thumb = w.snapshot_thumb ? storageUrl(supabase, w.snapshot_thumb) : "";
                       return (
                         <div
                           key={w.item_id + w.rank}
-                          className="card-lift bg-surface border border-line rounded-[14px] overflow-hidden flex flex-col h-[340px] shadow-sm"
+                          onClick={() => {
+                            setViewing({
+                              id: w.item_id,
+                              title: w.snapshot_title,
+                              thumb_paths: [w.snapshot_thumb],
+                            });
+                          }}
+                          className="card-lift relative aspect-[16/10] w-full rounded-[16px] sm:rounded-[18px] overflow-hidden group border border-line/60 bg-paperdim hover:border-accent/60 shadow-sm hover:shadow-xl transition-all duration-300 cursor-pointer select-none"
                         >
-                          <div
-                            onClick={() => {
-                              setViewing({
-                                id: w.item_id,
-                                title: w.snapshot_title,
-                                thumb_paths: [w.snapshot_thumb],
-                              });
-                            }}
-                            className="relative aspect-[420/297] bg-paperdim cursor-pointer group overflow-hidden"
-                          >
-                            {thumb ? (
-                              <img
-                                src={thumb}
-                                alt={w.snapshot_title}
-                                loading="lazy"
-                                className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                              />
-                            ) : (
-                              <div className="w-full h-full flex items-center justify-center text-inksoft text-[12px]">
-                                No preview
-                              </div>
-                            )}
+                          {thumb ? (
+                            <img
+                              src={thumb}
+                              alt={w.snapshot_title}
+                              loading="lazy"
+                              className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
+                            />
+                          ) : (
+                            <div className="absolute inset-0 w-full h-full flex items-center justify-center text-inksoft text-[12px]">
+                              No preview
+                            </div>
+                          )}
 
-                            <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-accent text-white font-mono text-[11px] font-bold shadow-md">
-                              #{w.rank}
+                          {/* Gradient Protection */}
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/55 to-black/15 pointer-events-none transition-opacity duration-300 opacity-100 sm:opacity-0 sm:group-hover:opacity-100" />
+
+                          {/* Top Rank Badge */}
+                          <div className="absolute top-3.5 left-3.5 sm:top-4 sm:left-4 z-20">
+                            <span className="px-3 py-1 rounded-full bg-gradient-to-r from-amber-400 to-amber-600 text-black font-mono text-[11.5px] font-extrabold shadow-lg flex items-center gap-1">
+                              <span>🏆</span> #{w.rank}
                             </span>
                           </div>
 
-                          <div className="p-4 flex-1 flex flex-col justify-between">
-                            <div>
-                              <div className="font-mono text-[11.5px] text-inksoft mb-1">
-                                {w.weighted_votes} votes
-                              </div>
-                              <h3
-                                onClick={() => {
-                                  setViewing({
-                                    id: w.item_id,
-                                    title: w.snapshot_title,
-                                    thumb_paths: [w.snapshot_thumb],
-                                  });
-                                }}
-                                className="font-display font-bold text-[14.5px] text-ink line-clamp-2 cursor-pointer hover:text-accent transition-colors"
-                              >
-                                {w.snapshot_title}
-                              </h3>
+                          {/* Bottom info overlay: PC on hover, Mobile always shown */}
+                          <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5 flex flex-col justify-end z-20 pointer-events-auto transition-all duration-300 ease-out opacity-100 translate-y-0 sm:opacity-0 sm:group-hover:opacity-100 sm:translate-y-2 sm:group-hover:translate-y-0">
+                            <div className="font-mono text-[11px] text-amber-300 font-semibold mb-1">
+                              {w.weighted_votes} votes
                             </div>
-
+                            <h3 className="font-display font-bold text-[16px] sm:text-[18px] text-white line-clamp-2 leading-snug drop-shadow-md mb-3">
+                              {w.snapshot_title}
+                            </h3>
                             <Link
                               href={`/agents/${w.owner_id}`}
-                              className="pt-3 border-t border-line flex items-center gap-2 group/owner"
+                              onClick={(e) => e.stopPropagation()}
+                              className="pt-2.5 border-t border-white/15 flex items-center gap-2 group/owner hover:opacity-90"
                             >
-                              <Avatar tag={initials(w.owner_name)} size={22} />
-                              <span className="text-[12.5px] text-ink font-medium truncate group-hover/owner:text-accent transition-colors">
+                              <Avatar tag={initials(w.owner_name)} size={24} />
+                              <span className="text-[12.5px] text-white/95 font-medium truncate group-hover/owner:text-accent transition-colors">
                                 {w.owner_name}
                               </span>
                             </Link>
@@ -448,7 +506,7 @@ export default function ShowcasePage() {
           </div>
         ) : (
           /* ── Grid of Showcase Cards ── */
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8">
             {items.map((item, index) => {
               const itemId = item.item_id || item.id;
               const rankNumber = activeTab === "top" ? (item.rank ? Number(item.rank) : index + 1) : null;
@@ -505,9 +563,11 @@ export default function ShowcasePage() {
               profile={profile}
               settings={settings}
               initialVoted={myVotes[viewing.item_id || viewing.id] || false}
+              voteCount={viewing.weighted_votes}
               onVoteChange={(v) => handleVoteChange(viewing.item_id || viewing.id, v)}
               size="sm"
               dark={true}
+              variant="like"
             />
           }
         />

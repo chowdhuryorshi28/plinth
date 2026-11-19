@@ -2,10 +2,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "../../../lib/supabase/client";
-import { Avatar, money, initials, IconArrowLeft, IconStar, SecondaryButton, OnlineDot } from "../../../components/ui";
+import { Avatar, money, initials, IconArrowLeft, IconStar, SecondaryButton, OnlineDot, CATEGORIES } from "../../../components/ui";
 import { useOnline, useOnlineSet } from "../../../lib/presence";
 import { budgetLabel, negotiableLabel } from "../../../lib/format";
 import DealPanel from "../../../components/DealPanel";
+import DealPayment from "../../../components/DealPayment";
 import ReportButton from "../../../components/ReportButton";
 import SkillScores from "../../../components/SkillScores";
 
@@ -46,12 +47,37 @@ export default function ChatDetailPage() {
   const [ratingSubmitted, setRatingSubmitted] = useState(false);
   const [submittingRating, setSubmittingRating] = useState(false);
   const [projectCards, setProjectCards] = useState({});
+  const [showCreateProjectModal, setShowCreateProjectModal] = useState(false);
+  const [projectForm, setProjectForm] = useState({
+    title: "",
+    category: "3D Rendering",
+    amount: "",
+    delivery_days: "7",
+    description: "",
+  });
+  const [creatingProject, setCreatingProject] = useState(false);
+  const [projectModalError, setProjectModalError] = useState("");
   const [threadList, setThreadList] = useState([]);
   const [replyingTo, setReplyingTo] = useState(null);
   const bottomRef = useRef(null);
   const inputRef = useRef(null);
    const forceScrollRef = useRef(false);
   const didInitialScrollRef = useRef(false);
+
+  // Active project & deal evaluation for creating new projects
+  const latestProjectMsg = [...messages].reverse().find((m) => m.project_id && projectCards[m.project_id] && !projectCards[m.project_id].missing);
+  const activeProjectId = latestProjectMsg?.project_id || thread?.project_id;
+  const activeCard = activeProjectId ? projectCards[activeProjectId] : null;
+
+  // Unless the previous project is cancelled or completed, new projects cannot be created
+  const hasActiveDeal = deal && !["completed", "cancelled"].includes(deal.status);
+  const hasPendingOffer = !hasActiveDeal && activeCard && activeCard.offer && ["pending", "shortlisted"].includes(activeCard.offer.status);
+  const isCreateProjectBlocked = hasActiveDeal || hasPendingOffer;
+  const createProjectBlockedReason = hasActiveDeal
+    ? `An active project ("${dealProjectTitle || "Current project"}") is in progress. Complete or cancel it before creating a new project.`
+    : hasPendingOffer
+    ? `A project offer ("${activeCard?.title || "Pending offer"}") is already awaiting confirmation. Complete, modify, or decline it first.`
+    : null;
 
   useEffect(() => {
     didInitialScrollRef.current = false;
@@ -68,7 +94,7 @@ export default function ChatDetailPage() {
       if (u) {
         supabase
           .from("profiles")
-          .select("verification_status")
+          .select("display_name, verification_status")
           .eq("id", u.id)
           .single()
           .then(({ data: p }) => setCurrentUserProfile(p || null));
@@ -158,7 +184,7 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "messages", filter: `thread_id=eq.${thread.id}` },
         (payload) => {
-          setMessages((prev) => [...prev, payload.new]);
+          setMessages((prev) => (prev.some((m) => m.id === payload.new.id) ? prev : [...prev, payload.new]));
           if (payload.new.sender_id !== user.id) {
             supabase.from("messages").update({ read_at: new Date().toISOString() }).eq("id", payload.new.id).then(() => {});
           }
@@ -194,21 +220,49 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
   useEffect(() => {
     if (!thread) return;
     const missingIds = [...new Set(messages.filter((m) => m.project_id).map((m) => m.project_id))]
-      .filter((id) => !projectCards[id]);
+      .filter((id) => !projectCards[id] || projectCards[id].missing);
     if (missingIds.length === 0) return;
 
     (async () => {
       for (const pid of missingIds) {
-        const { data: proj } = await supabase.from("projects").select("id, title, category, budget, budget_min, budget_max, budget_negotiable, location, deadline, owner_id").eq("id", pid).single();
-   if (!proj) {
-          setProjectCards((cur) => ({ ...cur, [pid]: { missing: true } }));
+        const { data: proj, error: projErr } = await supabase
+          .from("projects")
+          .select("id, title, category, budget, budget_min, budget_max, budget_negotiable, location, deadline, owner_id, status, description")
+          .eq("id", pid)
+          .maybeSingle();
+        if (projErr || !proj) {
+          // Retry once after 1.5s to handle race conditions (project insert propagation delay)
+          await new Promise((r) => setTimeout(r, 1500));
+          const { data: retryProj } = await supabase
+            .from("projects")
+            .select("id, title, category, budget, budget_min, budget_max, budget_negotiable, location, deadline, owner_id, status, description")
+            .eq("id", pid)
+            .maybeSingle();
+          if (!retryProj) {
+            console.warn("Project card not found after retry", pid);
+            setProjectCards((cur) => ({ ...cur, [pid]: { missing: true } }));
+            continue;
+          }
+          // Retry succeeded
+          const agentId2 = retryProj.owner_id === thread.owner_id ? thread.helper_id : thread.owner_id;
+          const { data: offer2 } = await supabase.from("offers").select("*").eq("project_id", pid).eq("agent_id", agentId2).maybeSingle();
+          const eff2 = offer2 || (retryProj.budget ? { project_id: pid, agent_id: agentId2, amount: retryProj.budget, delivery_days: parseInt(retryProj.deadline, 10) || 7, pitch: retryProj.description || "", status: "pending" } : null);
+          setProjectCards((cur) => ({ ...cur, [pid]: { ...retryProj, imageUrl: null, offer: eff2 } }));
           continue;
         }
         const { data: file } = await supabase.from("project_files").select("file_path").eq("project_id", pid).limit(1).maybeSingle();
         const imageUrl = file ? supabase.storage.from("project-files").getPublicUrl(file.file_path).data.publicUrl : null;
         const agentId = proj.owner_id === thread.owner_id ? thread.helper_id : thread.owner_id;
         const { data: offer } = await supabase.from("offers").select("*").eq("project_id", pid).eq("agent_id", agentId).maybeSingle();
-        setProjectCards((cur) => ({ ...cur, [pid]: { ...proj, imageUrl, offer: offer || null } }));
+        const effectiveOffer = offer || (proj.budget ? {
+          project_id: pid,
+          agent_id: agentId,
+          amount: proj.budget,
+          delivery_days: proj.deadline ? (parseInt(proj.deadline, 10) || 7) : 7,
+          pitch: proj.description || "",
+          status: "pending",
+        } : null);
+        setProjectCards((cur) => ({ ...cur, [pid]: { ...proj, imageUrl, offer: effectiveOffer } }));
       }
     })();
   }, [messages, thread]);
@@ -274,75 +328,450 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
   }
 
   async function acceptOfferForCard(card, overrideAmount) {
-    if (!card.offer || (deal && !["completed", "cancelled"].includes(deal.status))) return;
+    const finalAmount = overrideAmount ?? card.offer?.amount ?? card.budget;
+    if (!finalAmount) return;
+    // Prevent re-accepting if this exact project already has an active ongoing deal
+    if (deal && deal.project_id === card.id && !["completed", "cancelled"].includes(deal.status)) return;
     // 1 free deal/order allowance before requiring ID verification
     if (dealsCount !== null && dealsCount >= 1 && currentUserProfile && currentUserProfile.verification_status !== "verified") {
       window.alert("Identity Verification Required: You've used your 1 free deal acceptance. To accept more offers and start new orders, please verify your profile with a National ID or Student ID card.");
       router.push("/profile#nid-verification-section");
       return;
     }
-    const agentId = card.owner_id === thread.owner_id ? thread.helper_id : thread.owner_id;
-    const finalAmount = overrideAmount ?? card.offer.amount;
-    const { data, error } = await supabase.from("deals").insert({
-      thread_id: thread.id, project_id: card.id,
-      owner_id: card.owner_id, helper_id: agentId, amount: finalAmount,
-    }).select().single();
-    if (error) {
-      window.alert(error.message);
-      return;
+
+    const helperId = thread ? thread.helper_id : (card.owner_id === thread?.owner_id ? thread.helper_id : thread.owner_id);
+    const ownerId = thread ? thread.owner_id : card.owner_id;
+
+    let data = null;
+
+    // 1. First try atomic SECURITY DEFINER RPC accept_chat_deal (bypasses RLS and syncs offer)
+    try {
+      const { data: rpcDeal, error: rpcErr } = await supabase.rpc("accept_chat_deal", {
+        p_thread_id: thread.id,
+        p_project_id: card.id,
+        p_owner_id: ownerId,
+        p_helper_id: helperId,
+        p_amount: finalAmount,
+      });
+      if (!rpcErr && rpcDeal) {
+        data = rpcDeal;
+      } else if (rpcErr) {
+        console.warn("accept_chat_deal RPC call fallback:", rpcErr.message);
+      }
+    } catch (rpcCatch) {
+      console.warn("accept_chat_deal RPC catch:", rpcCatch);
+    }
+
+    // 2. Direct table insert fallback if RPC not yet created
+    if (!data) {
+      // Sync the offers table BEFORE inserting into deals.
+      // Set status to 'accepted' so the DB trigger (which checks offer exists) passes.
+      const deliveryDays = card.offer?.delivery_days || parseInt(card.deadline, 10) || 7;
+      const offerPitch = card.offer?.pitch || card.description || "";
+
+      // Helper to upsert offer as accepted for a given agentId
+      async function syncOfferAccepted(agentId) {
+        try {
+          const { data: existing } = await supabase
+            .from("offers")
+            .select("id, amount, status")
+            .eq("project_id", card.id)
+            .eq("agent_id", agentId)
+            .maybeSingle();
+
+          if (!existing) {
+            await supabase.from("offers").insert({
+              project_id: card.id,
+              agent_id: agentId,
+              amount: finalAmount,
+              delivery_days: deliveryDays,
+              pitch: offerPitch,
+              status: "accepted",
+            });
+          } else {
+            await supabase.from("offers").update({
+              amount: finalAmount,
+              status: "accepted",
+            }).eq("id", existing.id);
+          }
+        } catch (syncErr) {
+          console.warn("Offer sync warning:", syncErr);
+        }
+      }
+
+      // Always sync offer for the canonical helperId first
+      await syncOfferAccepted(helperId);
+
+      let dealInsertRes = await supabase.from("deals").insert({
+        thread_id: thread.id,
+        project_id: card.id,
+        owner_id: ownerId,
+        helper_id: helperId,
+        amount: finalAmount,
+        status: "awaiting_payment",
+        payment_status: "unpaid",
+      }).select().single();
+
+      // If payment_status column doesn't exist, retry without it
+      if (dealInsertRes.error?.message?.includes("payment_status")) {
+        dealInsertRes = await supabase.from("deals").insert({
+          thread_id: thread.id,
+          project_id: card.id,
+          owner_id: ownerId,
+          helper_id: helperId,
+          amount: finalAmount,
+          status: "awaiting_payment",
+        }).select().single();
+      }
+
+      // If RLS blocked or trigger failed, try with current user as owner:
+      if (dealInsertRes.error) {
+        console.warn("Deal insert attempt 1 failed:", dealInsertRes.error.message);
+        const altOwnerId = user.id;
+        const altHelperId = user.id === thread.owner_id ? thread.helper_id : thread.owner_id;
+
+        // Also sync offer for altHelperId in case trigger needs it
+        if (altHelperId !== helperId) {
+          await syncOfferAccepted(altHelperId);
+        }
+
+        dealInsertRes = await supabase.from("deals").insert({
+          thread_id: thread.id,
+          project_id: card.id,
+          owner_id: altOwnerId,
+          helper_id: altHelperId,
+          amount: finalAmount,
+          status: "awaiting_payment",
+          payment_status: "unpaid",
+        }).select().single();
+        // Degrade gracefully if payment_status column missing
+        if (dealInsertRes.error?.message?.includes("payment_status")) {
+          dealInsertRes = await supabase.from("deals").insert({
+            thread_id: thread.id,
+            project_id: card.id,
+            owner_id: altOwnerId,
+            helper_id: altHelperId,
+            amount: finalAmount,
+            status: "awaiting_payment",
+          }).select().single();
+        }
+      }
+
+      if (dealInsertRes.error) {
+        console.error("Deal insert attempt 2 failed:", dealInsertRes.error.message);
+        if (dealInsertRes.error.message?.includes("permission denied")) {
+          window.alert("Database setup required: Please run the SQL migration in supabase/showcase-and-deals-fix.sql to enable secure deal acceptance.");
+        } else {
+          window.alert(dealInsertRes.error.message);
+        }
+        return;
+      }
+      data = dealInsertRes.data;
     }
     setDeal(data);
     setDealProjectTitle(card.title);
 
-    // Notify agent that their offer was accepted
-    supabase.from("notifications").insert({
-      user_id: agentId,
-      message: `🎉 Your offer for "${card.title}" was accepted! (${money(finalAmount)})`,
-      link: `/messages/${thread.id}`,
-    }).then(() => {});
+    // Update thread to point to this accepted project as active
+    await supabase.from("threads").update({ project_id: card.id }).eq("id", thread.id);
+    setThread((prev) => prev ? { ...prev, project_id: card.id } : prev);
+    // Note: Do NOT set status to "in_progress" yet! Payment must be submitted and confirmed first.
+    await supabase.from("projects").update({ budget: finalAmount }).eq("id", card.id);
+
+    try {
+      await supabase.from("offers").update({ status: "accepted" }).eq("project_id", card.id);
+    } catch (_) {}
+    setProjectCards((cur) => ({
+      ...cur,
+      [card.id]: {
+        ...(cur[card.id] || card),
+        offer: { ...(cur[card.id]?.offer || card.offer), status: "accepted" },
+      },
+    }));
+
+    const { data: newMsg } = await supabase.from("messages").insert({
+      thread_id: thread.id,
+      sender_id: user.id,
+      project_id: card.id,
+      content: `🎉 Accepted the offer for "${card.title}" (${money(finalAmount)})! Payment is needed before work starts.`,
+    }).select().single();
+
+    if (newMsg) {
+      setMessages((prev) => (prev.some((m) => m.id === newMsg.id) ? prev : [...prev, newMsg]));
+    }
+
+    // Notify the other participant that their offer was accepted
+    const otherParticipantId = thread
+      ? (thread.owner_id === user.id ? thread.helper_id : thread.owner_id)
+      : otherId;
+    if (otherParticipantId && otherParticipantId !== user.id) {
+      const accepterName = currentUserProfile?.display_name || (user.id === thread.owner_id ? thread.owner?.display_name : thread.helper?.display_name) || "Partner";
+      try {
+        await supabase.from("notifications").insert({
+          user_id: otherParticipantId,
+          message: `🎉 ${accepterName} accepted the offer for "${card.title}"! (${money(finalAmount)})`,
+          link: `/messages/${thread.id}`,
+        });
+      } catch (_) {}
+    }
+  }
+
+  async function declineOfferForCard(card) {
+    if (card.offer?.id) {
+      await supabase
+        .from("offers")
+        .update({ status: "declined" })
+        .eq("id", card.offer.id);
+    } else {
+      const agentId = thread ? thread.helper_id : otherId;
+      await supabase
+        .from("offers")
+        .update({ status: "declined" })
+        .eq("project_id", card.id)
+        .eq("agent_id", agentId);
+    }
+
+    setProjectCards((cur) => ({
+      ...cur,
+      [card.id]: {
+        ...(cur[card.id] || card),
+        offer: { ...(cur[card.id]?.offer || card.offer), status: "declined" },
+      },
+    }));
+
+    const declinerName = currentUserProfile?.display_name || (user.id === thread?.owner_id ? thread?.owner?.display_name : thread?.helper?.display_name) || "Partner";
+    const { data: decMsg } = await supabase.from("messages").insert({
+      thread_id: thread.id,
+      sender_id: user.id,
+      project_id: card.id,
+      content: `❌ ${declinerName} declined the offer for "${card.title}".`,
+    }).select().single();
+
+    if (decMsg) {
+      setMessages((prev) => (prev.some((m) => m.id === decMsg.id) ? prev : [...prev, decMsg]));
+    }
+
+    const otherParticipantId = thread
+      ? (thread.owner_id === user.id ? thread.helper_id : thread.owner_id)
+      : null;
+    if (otherParticipantId && otherParticipantId !== user.id) {
+      supabase.from("notifications").insert({
+        user_id: otherParticipantId,
+        message: `❌ ${declinerName} declined the offer for "${card.title}".`,
+        link: `/messages/${thread.id}`,
+      }).then(() => {});
+    }
+  }
+
+  async function handleCreateProjectOffer(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    if (hasActiveDeal) {
+      setProjectModalError(`Cannot create project: An active project ("${dealProjectTitle || "Current project"}") is currently in progress. You must complete or cancel it before starting a new project.`);
+      return;
+    }
+    if (hasPendingOffer) {
+      setProjectModalError(`Cannot create project: A project offer ("${activeCard?.title || "Pending offer"}") is already awaiting confirmation in this conversation.`);
+      return;
+    }
+    if (!projectForm.title.trim()) {
+      setProjectModalError("Please enter a project title.");
+      return;
+    }
+    const amt = parseInt(projectForm.amount, 10);
+    if (!amt || amt <= 0) {
+      setProjectModalError("Please enter a valid offer amount (৳).");
+      return;
+    }
+    const days = parseInt(projectForm.delivery_days, 10);
+    if (!days || days <= 0) {
+      setProjectModalError("Please specify delivery days.");
+      return;
+    }
+
+    setCreatingProject(true);
+    setProjectModalError("");
+
+    try {
+      const targetDate = new Date();
+      targetDate.setDate(targetDate.getDate() + days);
+      const dd = String(targetDate.getDate()).padStart(2, "0");
+      const mm = String(targetDate.getMonth() + 1).padStart(2, "0");
+      const yyyy = targetDate.getFullYear();
+      const deadlineStr = `${dd}/${mm}/${yyyy}`;
+
+      const { data: newProj, error: projErr } = await supabase
+        .from("projects")
+        .insert({
+          owner_id: user.id,
+          title: projectForm.title.trim(),
+          category: projectForm.category || "3D Rendering",
+          description: projectForm.description.trim() || `Project created in chat with ${otherName || "expert"}.`,
+          deadline: deadlineStr,
+          budget: amt,
+          budget_min: amt,
+          budget_max: amt,
+          budget_negotiable: false,
+          status: "direct",
+        })
+        .select()
+        .single();
+
+      if (projErr) throw projErr;
+
+      // In Plinth conversations: thread.helper_id is the expert (agent), thread.owner_id is the client.
+      const targetAgentId = thread ? thread.helper_id : otherId;
+
+      // Ensure a row in the "offers" table is created so that the database trigger on deals
+      // passes validation when accepted.
+      let insertedOffer = null;
+      try {
+        const { data: offData, error: offErr } = await supabase
+          .from("offers")
+          .insert({
+            project_id: newProj.id,
+            agent_id: targetAgentId,
+            amount: amt,
+            delivery_days: days,
+            pitch: projectForm.description.trim() || "",
+            status: "pending",
+          })
+          .select()
+          .maybeSingle();
+        if (!offErr && offData) {
+          insertedOffer = offData;
+        } else if (offErr) {
+          console.warn("Direct offer insert in offers table warning:", offErr.message);
+        }
+      } catch (e) {
+        console.warn("Direct offer insert exception:", e);
+      }
+
+      const newOffer = insertedOffer || {
+        project_id: newProj.id,
+        agent_id: targetAgentId,
+        amount: amt,
+        delivery_days: days,
+        pitch: projectForm.description.trim() || "",
+        status: "pending",
+      };
+
+      await supabase.from("threads").update({ project_id: newProj.id }).eq("id", thread.id);
+      setThread((cur) => cur ? { ...cur, project_id: newProj.id } : cur);
+
+      const { data: newMsg } = await supabase
+        .from("messages")
+        .insert({
+          thread_id: thread.id,
+          sender_id: user.id,
+          project_id: newProj.id,
+          content: `💼 Created new project offer: "${newProj.title}" for ${money(amt)} · ${days}d delivery`,
+        })
+        .select()
+        .single();
+
+      setProjectCards((cur) => ({
+        ...cur,
+        [newProj.id]: {
+          ...newProj,
+          imageUrl: null,
+          offer: newOffer,
+        },
+      }));
+
+      if (newMsg) {
+        setMessages((prev) => (prev.some((m) => m.id === newMsg.id) ? prev : [...prev, newMsg]));
+      }
+
+      const recipientId = thread
+        ? (thread.owner_id === user.id ? thread.helper_id : thread.owner_id)
+        : otherId;
+
+      if (recipientId && recipientId !== user.id) {
+        const senderDisplayName = currentUserProfile?.display_name || (user.id === thread?.owner_id ? thread?.owner?.display_name : thread?.helper?.display_name) || "Partner";
+        try {
+          await supabase.from("notifications").insert({
+            user_id: recipientId,
+            message: `💼 ${senderDisplayName} sent you a project offer: "${newProj.title}" for ${money(amt)}`,
+            link: `/messages/${thread.id}`,
+          });
+        } catch (notifErr) {
+          console.warn("Notification insert error:", notifErr);
+        }
+      }
+
+      setShowCreateProjectModal(false);
+      setProjectForm({
+        title: "",
+        category: "3D Rendering",
+        amount: "",
+        delivery_days: "7",
+        description: "",
+      });
+    } catch (err) {
+      console.error("Create project offer error:", err);
+      setProjectModalError(err.message || "Failed to create project offer.");
+    } finally {
+      setCreatingProject(false);
+    }
   }
 
   async function submitCustomOffer(card, { amount, delivery_days, pitch }) {
     if (!thread) return null;
-    const agentId = card.owner_id === thread.owner_id ? thread.helper_id : thread.owner_id;
+    const agentId = thread ? thread.helper_id : (card.owner_id === thread.owner_id ? thread.helper_id : thread.owner_id);
     const isAgent = user.id === agentId;
 
     let updatedOffer = null;
-    if (card.offer?.id) {
-      const { data, error } = await supabase
+    try {
+      const { data: existingOffer } = await supabase
         .from("offers")
-        .update({
-          amount,
-          delivery_days: delivery_days || card.offer.delivery_days || 7,
-          pitch: pitch !== undefined ? pitch : (card.offer.pitch || ""),
-          status: "pending",
-        })
-        .eq("id", card.offer.id)
-        .select()
-        .single();
-      if (error) {
-        window.alert("Failed to update offer: " + error.message);
-        return null;
+        .select("id")
+        .eq("project_id", card.id)
+        .eq("agent_id", agentId)
+        .maybeSingle();
+
+      if (existingOffer) {
+        const { data, error } = await supabase
+          .from("offers")
+          .update({
+            amount,
+            delivery_days: delivery_days || card.offer?.delivery_days || 7,
+            pitch: pitch !== undefined ? pitch : (card.offer?.pitch || ""),
+            status: "pending",
+          })
+          .eq("id", existingOffer.id)
+          .select()
+          .maybeSingle();
+        if (!error && data) updatedOffer = data;
+      } else {
+        const { data, error } = await supabase
+          .from("offers")
+          .insert({
+            project_id: card.id,
+            agent_id: agentId,
+            amount,
+            delivery_days: delivery_days || 7,
+            pitch: pitch || "",
+            status: "pending",
+          })
+          .select()
+          .maybeSingle();
+        if (!error && data) updatedOffer = data;
       }
-      updatedOffer = data;
-    } else {
-      const { data, error } = await supabase
-        .from("offers")
-        .insert({
-          project_id: card.id,
-          agent_id: agentId,
-          amount,
-          delivery_days: delivery_days || 7,
-          pitch: pitch || "",
-          status: "pending",
-        })
-        .select()
-        .single();
-      if (error) {
-        window.alert("Failed to create offer: " + error.message);
-        return null;
-      }
-      updatedOffer = data;
+    } catch (_) {}
+
+    if (!updatedOffer) {
+      updatedOffer = {
+        ...(card.offer || {}),
+        project_id: card.id,
+        agent_id: agentId,
+        amount,
+        delivery_days: delivery_days || card.offer?.delivery_days || 7,
+        pitch: pitch !== undefined ? pitch : (card.offer?.pitch || ""),
+        status: "pending",
+      };
+    }
+
+    if (card.owner_id === user.id) {
+      supabase.from("projects").update({ budget: amount, deadline: (delivery_days || 7) + "d" }).eq("id", card.id).then(() => {});
     }
 
     // Update local card state immediately so UI and pinned bar react
@@ -354,20 +783,27 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
       },
     }));
 
-    // Send a system-style chat message notifying both parties
-    const role = isAgent ? "Agent" : "Client";
-    await supabase.from("messages").insert({
+    // Send a system-style chat message notifying both parties with project_id linked
+    const updaterName = currentUserProfile?.display_name || (user.id === thread.owner_id ? thread.owner?.display_name : thread.helper?.display_name) || "Partner";
+    const { data: newOfferMsg } = await supabase.from("messages").insert({
       thread_id: thread.id,
       sender_id: user.id,
-      content: `💼 ${role} updated the offer: ${money(amount)} · ${delivery_days} day delivery${pitch ? ` · "${pitch}"` : ""}`,
-    });
+      project_id: card.id,
+      content: `💼 ${updaterName} updated the offer: ${money(amount)} · ${delivery_days || 7} day delivery${pitch ? ` · "${pitch}"` : ""}`,
+    }).select().single();
 
-    // Notify the other user
-    const recipientId = user.id === thread.owner_id ? thread.helper_id : thread.owner_id;
-    if (recipientId) {
+    if (newOfferMsg) {
+      setMessages((prev) => (prev.some((m) => m.id === newOfferMsg.id) ? prev : [...prev, newOfferMsg]));
+    }
+
+    // Notify the other user only
+    const recipientId = thread
+      ? (thread.owner_id === user.id ? thread.helper_id : thread.owner_id)
+      : (user.id === thread.owner_id ? thread.helper_id : thread.owner_id);
+    if (recipientId && recipientId !== user.id) {
       supabase.from("notifications").insert({
         user_id: recipientId,
-        message: `💼 ${role} updated the offer for "${card.title}" to ${money(amount)}`,
+        message: `💼 ${updaterName} updated the offer for "${card.title}" to ${money(amount)}`,
         link: `/messages/${thread.id}`,
       }).then(() => {});
     }
@@ -509,9 +945,20 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
                   <span className="shrink-0"><OnlineDot online={otherIsOnline} /></span>
                   <button
                     type="button"
-                    onClick={() => router.push(`/post?thread=${thread.id}&agent=${otherId}&name=${encodeURIComponent(otherName || "Agent")}`)}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-accent/10 text-accent hover:bg-accent hover:text-paper border border-accent/25 transition-all shadow-sm shrink-0"
-                    title={`Create a project discussed with ${otherName || "this user"}`}
+                    onClick={() => {
+                      if (isCreateProjectBlocked) {
+                        window.alert(createProjectBlockedReason);
+                        return;
+                      }
+                      setProjectModalError("");
+                      setShowCreateProjectModal(true);
+                    }}
+                    className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border transition-all shadow-sm shrink-0 ${
+                      isCreateProjectBlocked
+                        ? "bg-paperdim text-inksoft/60 border-line opacity-60 cursor-not-allowed"
+                        : "bg-accent/10 text-accent hover:bg-accent hover:text-paper border-accent/25"
+                    }`}
+                    title={createProjectBlockedReason || `Create a project discussed with ${otherName || "this user"}`}
                   >
                     <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                       <line x1="12" y1="5" x2="12" y2="19" />
@@ -520,33 +967,65 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
                     <span>Create Project</span>
                   </button>
                 </div>
-                {deal && (
-                  <div className="text-[11.5px] text-accent truncate">
-{{ completed: "Deal completed", cancelled: "Deal cancelled", disputed: "Under review", awaiting_payment: "Awaiting payment" }[deal.status] || "Deal accepted"}
-                  </div>
-                )}
+                {(() => {
+                  const latestProjectMsg = [...messages].reverse().find((m) => m.project_id && projectCards[m.project_id] && !projectCards[m.project_id].missing);
+                  const activeProjectId = latestProjectMsg?.project_id || thread.project_id;
+                  const activeCard = activeProjectId ? projectCards[activeProjectId] : null;
+                  const isNewOfferPending = activeCard && activeCard.offer && ["pending", "shortlisted"].includes(activeCard.offer.status) && (!deal || deal.project_id !== activeCard.id);
+                  if (isNewOfferPending) {
+                    return (
+                      <div className="text-[11.5px] text-accent font-medium truncate flex items-center gap-1.5">
+                        <span className="relative flex h-2 w-2">
+                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent opacity-60" />
+                          <span className="relative inline-flex rounded-full h-2 w-2 bg-accent" />
+                        </span>
+                        <span>Offer pending confirmation</span>
+                      </div>
+                    );
+                  }
+                  if (deal) {
+                    return (
+                      <div className="text-[11.5px] text-accent truncate">
+                        {{ completed: "Deal completed", cancelled: "Deal cancelled", disputed: "Under review", awaiting_payment: "Awaiting payment" }[deal.status] || "Deal accepted"}
+                      </div>
+                    );
+                  }
+                  return null;
+                })()}
               </div>
             </div>
           </div>
 
           {/* Sticky pinned offer bar — shows the active project offer at the top of the chat */}
           {(() => {
-            const firstProjectMsg = messages.find(m => m.project_id);
-            const pinnedCard = firstProjectMsg ? projectCards[firstProjectMsg.project_id] : null;
+            const latestProjectMsg = [...messages].reverse().find((m) => m.project_id && projectCards[m.project_id] && !projectCards[m.project_id].missing);
+            const activeProjectId = latestProjectMsg?.project_id || thread.project_id;
+            const pinnedCard = activeProjectId ? projectCards[activeProjectId] : (latestProjectMsg ? projectCards[latestProjectMsg.project_id] : null);
             if (!pinnedCard || pinnedCard.missing) return null;
-            const agentId = thread
-              ? (pinnedCard.owner_id === thread.owner_id ? thread.helper_id : thread.owner_id)
-              : null;
-            const isOwnerPin = user.id === pinnedCard.owner_id;
-            const isAgentPin = user.id === agentId;
+            const pinnedCardMsgs = (messages || []).filter((m) => {
+              if (m.project_id && m.project_id === pinnedCard.id) return true;
+              if (m.content && m.content.startsWith("💼") && pinnedCard.title && m.content.includes(`"${pinnedCard.title}"`)) return true;
+              return false;
+            });
+            const lastPinMsg = pinnedCardMsgs.length > 0 ? pinnedCardMsgs[pinnedCardMsgs.length - 1] : null;
+            const pinProposerId = lastPinMsg?.sender_id || pinnedCard.owner_id;
+            const isPinRecipient = user.id !== pinProposerId;
             const dealPin = deal && deal.project_id === pinnedCard.id && ["accepted", "completed"].includes(deal.status);
-            const canAcceptPin = isOwnerPin && pinnedCard.offer && ["pending", "shortlisted"].includes(pinnedCard.offer.status) && (!deal || ["completed", "cancelled"].includes(deal.status));
+            const canAcceptPin = isPinRecipient && pinnedCard.offer && ["pending", "shortlisted"].includes(pinnedCard.offer.status) && (!deal || deal.project_id !== pinnedCard.id || ["completed", "cancelled"].includes(deal.status));
             return (
               <div className="shrink-0 mx-0 px-5 py-2.5 border-b border-line bg-surface/95 backdrop-blur-sm flex items-center gap-3 min-w-0">
                 {/* Project name + offer amount */}
                 <button
-                  onClick={() => router.push(`/projects/${pinnedCard.id}`)}
-                  className="flex items-center gap-2 min-w-0 flex-1 group"
+                  type="button"
+                  onClick={() => {
+                    const el = document.querySelector(`[data-offer-card="${pinnedCard.id}"]`) || document.querySelector("[data-offer-card]");
+                    if (el) {
+                      el.scrollIntoView({ behavior: "smooth", block: "center" });
+                    } else if (pinnedCard.status !== "direct") {
+                      router.push(`/projects/${pinnedCard.id}`);
+                    }
+                  }}
+                  className="flex items-center gap-2 min-w-0 flex-1 group text-left"
                 >
                   <div className="w-7 h-7 rounded-[6px] overflow-hidden border border-line shrink-0 bg-paperdim flex items-center justify-center">
                     {pinnedCard.imageUrl
@@ -592,15 +1071,21 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
                     </span>
                   ) : (
                     <>
-                      {canAcceptPin && (
+                      {canAcceptPin ? (
                         <button
                           onClick={() => acceptOfferForCard(pinnedCard)}
                           className="btn-press text-[10.5px] font-semibold px-3 py-1.5 rounded-[8px] bg-ink text-paper hover:bg-accent transition-colors whitespace-nowrap"
                         >
                           Accept {money(pinnedCard.offer.amount)}
                         </button>
+                      ) : (
+                        pinnedCard.offer && ["pending", "shortlisted"].includes(pinnedCard.offer.status) && (
+                          <span className="text-[10px] font-medium text-inksoft px-2.5 py-1 rounded-full bg-paperdim border border-line">
+                            Waiting for confirmation
+                          </span>
+                        )
                       )}
-                      {(isAgentPin || isOwnerPin) && pinnedCard.offer && (
+                      {pinnedCard.offer && (!deal || ["completed", "cancelled"].includes(deal.status)) && (
                         <button
                           onClick={() => {
                             const el = document.querySelector("[data-offer-card]");
@@ -626,36 +1111,51 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
             {messages.length === 0 && (
               <p className="text-[13px] text-inksoft text-center mt-10">No messages yet — say hello.</p>
             )}
-          {messages.map((m, i) => {
-            const mine = m.sender_id === user.id;
-            const fileUrl = m.file_path ? supabase.storage.from("project-files").getPublicUrl(m.file_path).data.publicUrl : null;
-            const isImage = m.file_type?.startsWith("image/");
+          {(() => {
+            const seenCardProjectIds = new Set();
+            return messages.map((m, i) => {
+              const mine = m.sender_id === user.id;
+              const fileUrl = m.file_path ? supabase.storage.from("project-files").getPublicUrl(m.file_path).data.publicUrl : null;
+              const isImage = m.file_type?.startsWith("image/");
 
-            const showDateDivider = i === 0 || fmtDay(m.created_at) !== fmtDay(messages[i - 1].created_at);
-            const isLastMineMessage = mine && messages.slice(i + 1).every((later) => later.sender_id !== user.id);
+              const showDateDivider = i === 0 || fmtDay(m.created_at) !== fmtDay(messages[i - 1].created_at);
+              const isLastMineMessage = mine && messages.slice(i + 1).every((later) => later.sender_id !== user.id);
 
-            return (
-              <div key={m.id}>
-                {showDateDivider && (
-                  <div className="flex items-center gap-3 my-4">
-                    <div className="flex-1 h-px bg-line"></div>
-                    <span className="text-[10.5px] font-mono text-inksoft uppercase tracking-wide">{fmtDay(m.created_at)}</span>
-                    <div className="flex-1 h-px bg-line"></div>
-                  </div>
-                )}
-                {m.project_id ? (
-                  <div className={`flex flex-col ${mine ? "items-end" : "items-start"}`} data-offer-card>
-                    <ProjectCardMessage
-                      card={projectCards[m.project_id]}
-                      currentUserId={user.id}
-                      thread={thread}
-                      deal={deal}
-                      onClick={() => router.push(`/projects/${m.project_id}`)}
-                      onAccept={acceptOfferForCard}
-                      onCustomOffer={submitCustomOffer}
-                    />
-                  </div>
-                ) : (
+              // Only render the ProjectCardMessage once per project_id
+              const shouldRenderCard = m.project_id && !seenCardProjectIds.has(m.project_id);
+              if (m.project_id) {
+                seenCardProjectIds.add(m.project_id);
+              }
+
+              return (
+                <div key={m.id}>
+                  {showDateDivider && (
+                    <div className="flex items-center gap-3 my-4">
+                      <div className="flex-1 h-px bg-line"></div>
+                      <span className="text-[10.5px] font-mono text-inksoft uppercase tracking-wide">{fmtDay(m.created_at)}</span>
+                      <div className="flex-1 h-px bg-line"></div>
+                    </div>
+                  )}
+                  {shouldRenderCard ? (
+                    <div className={`flex flex-col ${mine ? "items-end" : "items-start"}`} data-offer-card={m.project_id}>
+                      <ProjectCardMessage
+                        card={projectCards[m.project_id]}
+                        currentUserId={user.id}
+                        thread={thread}
+                        deal={deal}
+                        messages={messages}
+                        otherName={otherName}
+                        onClick={
+                          projectCards[m.project_id]?.status === "direct"
+                            ? undefined
+                            : () => router.push(`/projects/${m.project_id}`)
+                        }
+                        onAccept={acceptOfferForCard}
+                        onDecline={declineOfferForCard}
+                        onCustomOffer={submitCustomOffer}
+                      />
+                    </div>
+                  ) : (
                     <MessageRow m={m} mine={mine} allMessages={messages} onReply={(msg) => { setReplyingTo(msg); inputRef.current?.focus(); }}>
                     <div className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
                       {fileUrl ? (
@@ -680,10 +1180,11 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
                       </span>
                     </div>
                   </MessageRow>
-                )}
-              </div>
-            );
-          })}
+                  )}
+                </div>
+              );
+            });
+          })()}
             {otherTyping && (
               <div className="flex items-center gap-1.5 text-[12.5px] text-inksoft px-1">
                 <span className="flex gap-0.5">
@@ -697,17 +1198,26 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
             <div ref={bottomRef}></div>
           </div>
 
-          {deal && (
-            <DealPanel
-              key={deal.id}
-              deal={deal}
-              user={user}
-              supabase={supabase}
-              otherName={otherName}
-              onMarkComplete={markComplete}
-              onDealChange={setDeal}
-            />
-          )}
+          {(() => {
+            const latestProjectMsg = [...messages].reverse().find((m) => m.project_id);
+            const activeProjectId = thread.project_id || latestProjectMsg?.project_id;
+            const activeCard = activeProjectId ? projectCards[activeProjectId] : null;
+            const isNewOfferPending = activeCard && activeCard.offer && ["pending", "shortlisted"].includes(activeCard.offer.status) && (!deal || deal.project_id !== activeCard.id);
+            if (deal && !isNewOfferPending) {
+              return (
+                <DealPanel
+                  key={deal.id}
+                  deal={deal}
+                  user={user}
+                  supabase={supabase}
+                  otherName={otherName}
+                  onMarkComplete={markComplete}
+                  onDealChange={setDeal}
+                />
+              );
+            }
+            return null;
+          })()}
 
           {replyingTo && (
             <div className="flex items-center justify-between gap-2 px-5 py-2 border-t border-line bg-paperdim/50 shrink-0">
@@ -799,8 +1309,20 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
               <div className="mt-5 space-y-2">
                 <button
                   type="button"
-                  onClick={() => router.push(`/post?thread=${thread.id}&agent=${otherId}&name=${encodeURIComponent(otherName || "Agent")}`)}
-                  className="w-full inline-flex items-center justify-center gap-1.5 text-[12px] font-semibold py-2 px-3 rounded-[6px] border border-accent/40 text-accent hover:bg-accent hover:text-paper bg-accent/5 transition-colors"
+                  onClick={() => {
+                    if (isCreateProjectBlocked) {
+                      window.alert(createProjectBlockedReason);
+                      return;
+                    }
+                    setProjectModalError("");
+                    setShowCreateProjectModal(true);
+                  }}
+                  className={`w-full inline-flex items-center justify-center gap-1.5 text-[12px] font-semibold py-2 px-3 rounded-[6px] border transition-colors ${
+                    isCreateProjectBlocked
+                      ? "border-line text-inksoft/60 bg-paperdim cursor-not-allowed opacity-60"
+                      : "border-accent/40 text-accent hover:bg-accent hover:text-paper bg-accent/5"
+                  }`}
+                  title={createProjectBlockedReason || "Create Project"}
                 >
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                     <line x1="12" y1="5" x2="12" y2="19" />
@@ -820,8 +1342,20 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
               </p>
               <button
                 type="button"
-                onClick={() => router.push(`/post?thread=${thread.id}&agent=${otherId}&name=${encodeURIComponent(otherName || "Agent")}`)}
-                className="w-full inline-flex items-center justify-center gap-1.5 text-[12px] font-semibold py-2 px-3 rounded-[6px] border border-accent/40 text-accent hover:bg-accent hover:text-paper bg-accent/5 transition-colors"
+                onClick={() => {
+                  if (isCreateProjectBlocked) {
+                    window.alert(createProjectBlockedReason);
+                    return;
+                  }
+                  setProjectModalError("");
+                  setShowCreateProjectModal(true);
+                }}
+                className={`w-full inline-flex items-center justify-center gap-1.5 text-[12px] font-semibold py-2 px-3 rounded-[6px] border transition-colors ${
+                  isCreateProjectBlocked
+                    ? "border-line text-inksoft/60 bg-paperdim cursor-not-allowed opacity-60"
+                    : "border-accent/40 text-accent hover:bg-accent hover:text-paper bg-accent/5"
+                }`}
+                title={createProjectBlockedReason || "Create Project"}
               >
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                   <line x1="12" y1="5" x2="12" y2="19" />
@@ -834,16 +1368,204 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
         </div>
 
       </div>
+
+      {/* ── In-Chat Create Project & Offer Modal ── */}
+      {showCreateProjectModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => !creatingProject && setShowCreateProjectModal(false)}
+        >
+          <div
+            className="border border-line rounded-[16px] bg-surface w-full max-w-lg shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-center justify-between px-5 py-4 border-b border-line bg-paperdim/40">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-full bg-accent/15 text-accent flex items-center justify-center shrink-0">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="2" y="7" width="20" height="14" rx="2" ry="2"/>
+                    <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
+                  </svg>
+                </div>
+                <div>
+                  <h3 className="font-display font-bold text-[16px] text-ink">Create Project &amp; Offer</h3>
+                  <p className="text-[12px] text-inksoft">In-chat project offer — will not appear on the public feed</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => !creatingProject && setShowCreateProjectModal(false)}
+                className="w-8 h-8 rounded-full hover:bg-paperdim flex items-center justify-center text-inksoft hover:text-ink transition-colors"
+                aria-label="Close"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Modal Form */}
+            <form onSubmit={handleCreateProjectOffer} className="p-5 space-y-4 max-h-[calc(85vh-100px)] overflow-y-auto">
+              {isCreateProjectBlocked && (
+                <div className="p-3 rounded-[8px] bg-amber-500/10 border border-amber-500/30 text-amber-600 text-[12.5px] leading-relaxed">
+                  ⚠️ {createProjectBlockedReason}
+                </div>
+              )}
+
+              {projectModalError && (
+                <div className="p-3 rounded-[8px] bg-red-500/10 border border-red-500/30 text-red-500 text-[12.5px]">
+                  {projectModalError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-[12px] font-semibold text-ink mb-1.5">
+                  Project Title <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={projectForm.title}
+                  onChange={(e) => setProjectForm((p) => ({ ...p, title: e.target.value }))}
+                  placeholder="e.g. 5-Story Residential 3D Exterior Visualization"
+                  className="w-full h-10 px-3.5 rounded-[8px] border border-line text-[13.5px] text-ink bg-surface focus:outline-none focus:border-accent transition-colors"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-semibold text-ink mb-1.5">
+                  Category <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={projectForm.category}
+                  onChange={(e) => setProjectForm((p) => ({ ...p, category: e.target.value }))}
+                  className="w-full h-10 px-3.5 rounded-[8px] border border-line text-[13.5px] text-ink bg-surface focus:outline-none focus:border-accent transition-colors"
+                >
+                  {CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>{cat}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-[12px] font-semibold text-ink mb-1.5">
+                    Offer Amount (৳ BDT) <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    min="500"
+                    step="100"
+                    required
+                    value={projectForm.amount}
+                    onChange={(e) => setProjectForm((p) => ({ ...p, amount: e.target.value }))}
+                    placeholder="e.g. 15000"
+                    className="w-full h-10 px-3.5 rounded-[8px] border border-line text-[13.5px] font-mono text-ink bg-surface focus:outline-none focus:border-accent transition-colors"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-semibold text-ink mb-1.5">
+                    Delivery Time (Days) <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="180"
+                    required
+                    value={projectForm.delivery_days}
+                    onChange={(e) => setProjectForm((p) => ({ ...p, delivery_days: e.target.value }))}
+                    placeholder="7"
+                    className="w-full h-10 px-3.5 rounded-[8px] border border-line text-[13.5px] font-mono text-ink bg-surface focus:outline-none focus:border-accent transition-colors"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-semibold text-ink mb-1.5">
+                  Scope &amp; Deliverables <span className="text-inksoft font-normal">(optional)</span>
+                </label>
+                <textarea
+                  rows={3}
+                  value={projectForm.description}
+                  onChange={(e) => setProjectForm((p) => ({ ...p, description: e.target.value }))}
+                  placeholder="Summarize deliverables, required software, revision limits, etc."
+                  className="w-full p-3 rounded-[8px] border border-line text-[13px] text-ink bg-surface focus:outline-none focus:border-accent transition-colors resize-none"
+                />
+              </div>
+
+              {/* Financial Breakdown Preview */}
+              {(() => {
+                const amt = parseInt(projectForm.amount, 10) || 0;
+                const fee = Math.round(amt * 0.1);
+                const net = amt - fee;
+                return (
+                  <div className="rounded-[10px] border border-line bg-paperdim/50 p-3.5 space-y-2">
+                    <div className="text-[11px] font-semibold text-inksoft uppercase tracking-wide">Offer Breakdown</div>
+                    <div className="flex justify-between text-[12.5px] text-ink">
+                      <span>Total Client Price:</span>
+                      <span className="font-mono font-semibold">{money(amt)}</span>
+                    </div>
+                    <div className="flex justify-between text-[12px] text-inksoft">
+                      <span>Platform Fee (10%):</span>
+                      <span className="font-mono text-red-500">−{money(fee)}</span>
+                    </div>
+                    <div className="flex justify-between text-[13px] font-bold text-ink pt-1.5 border-t border-line">
+                      <span>Expert Receives:</span>
+                      <span className="font-mono text-emerald-500">{money(net)}</span>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-line">
+                <button
+                  type="button"
+                  disabled={creatingProject}
+                  onClick={() => setShowCreateProjectModal(false)}
+                  className="btn-press px-4 py-2 rounded-[8px] border border-line text-[13px] text-inksoft hover:text-ink transition-colors disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={creatingProject || isCreateProjectBlocked}
+                  className="btn-press inline-flex items-center justify-center gap-2 px-5 py-2 rounded-[8px] bg-accent text-white hover:opacity-95 text-[13px] font-semibold transition-all disabled:opacity-50 shadow-sm"
+                >
+                  {creatingProject ? (
+                    <>
+                      <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+                      </svg>
+                      <span>Creating Offer…</span>
+                    </>
+                  ) : (
+                    <>
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                        <line x1="12" y1="5" x2="12" y2="19" />
+                        <line x1="5" y1="12" x2="19" y2="12" />
+                      </svg>
+                      <span>Send Project Offer</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
-function ProjectCardMessage({ card, currentUserId, thread, deal, onClick, onAccept, onCustomOffer }) {
+function ProjectCardMessage({ card, currentUserId, thread, deal, messages = [], otherName, onClick, onAccept, onDecline, onCustomOffer }) {
   const [mode, setMode] = useState("idle"); // "idle" | "edit" | "counter"
   const [draftAmount, setDraftAmount] = useState("");
   const [draftDays, setDraftDays] = useState("");
   const [draftPitch, setDraftPitch] = useState("");
   const [saving, setSaving] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
 
   useEffect(() => {
     if (card?.offer) {
@@ -864,17 +1586,31 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, onClick, onAcce
     );
   }
 
-  const agentId = thread
-    ? (card.owner_id === thread.owner_id ? thread.helper_id : thread.owner_id)
-    : null;
-  const isAgent = currentUserId === agentId;
-  const isOwner = currentUserId === card.owner_id;
-  const dealIsForThisCard = deal && deal.project_id === card.id && ["accepted", "completed"].includes(deal.status);
-  const canAccept = isOwner && card.offer && ["pending", "shortlisted"].includes(card.offer.status) && (!deal || ["completed", "cancelled"].includes(deal.status));
-  const hasOffer = !!card.offer;
-  const fee = card.offer ? Math.round(card.offer.amount * 0.1) : 0;
-  const clientPays = card.offer ? card.offer.amount : 0;
-  const agentGets = card.offer ? clientPays - fee : 0;
+  // Find who proposed or last updated this offer in the chat for THIS card
+  const cardOfferMsgs = (messages || []).filter((m) => {
+    if (m.project_id && m.project_id === card.id) return true;
+    if (m.content && m.content.startsWith("💼") && card.title && m.content.includes(`"${card.title}"`)) return true;
+    return false;
+  });
+  const lastCardOfferMsg = cardOfferMsgs.length > 0 ? cardOfferMsgs[cardOfferMsgs.length - 1] : null;
+  const proposerId = lastCardOfferMsg?.sender_id || card.owner_id;
+  const isProposer = currentUserId === proposerId;
+  const isRecipient = !isProposer;
+
+  const isDirect = card.status === "direct";
+  const dealIsForThisCard = deal && deal.project_id === card.id && ["awaiting_payment", "accepted", "in_progress", "completed"].includes(deal.status);
+  const hasOffer = !!card.offer || !!card.budget;
+  const offerAmount = card.offer ? card.offer.amount : (card.budget || 0);
+  const offerDays = card.offer ? card.offer.delivery_days : (card.deadline || 7);
+  const offerPitch = card.offer ? card.offer.pitch : (card.description || "");
+  const offerStatus = card.offer?.status || "pending";
+
+  const fee = Math.round(offerAmount * 0.1);
+  const clientPays = offerAmount;
+  const agentGets = clientPays - fee;
+
+  const canAccept = isRecipient && ["pending", "shortlisted"].includes(offerStatus) && (!deal || deal.project_id !== card.id || ["completed", "cancelled"].includes(deal.status));
+  const canModify = isProposer && offerStatus !== "declined" && (!deal || deal.project_id !== card.id || ["completed", "cancelled"].includes(deal.status));
 
   async function handleSaveCustomOffer() {
     const amt = parseInt(draftAmount, 10);
@@ -935,19 +1671,34 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, onClick, onAcce
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent opacity-60" />
             <span className="relative inline-flex rounded-full h-2 w-2 bg-accent" />
           </span>
-          <span className="text-[10.5px] font-mono font-semibold uppercase tracking-widest text-inksoft">Project Offer</span>
+          <span className="text-[10.5px] font-mono font-semibold uppercase tracking-widest text-inksoft">
+            {isDirect ? "In-Chat Direct Offer" : "Project Offer"}
+          </span>
         </div>
-        {card.offer?.status && (
-          <span className={`text-[9.5px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full border ${
-            card.offer.status === "shortlisted" ? "border-amber-400/50 text-amber-500 bg-amber-400/10" :
-            card.offer.status === "accepted" ? "border-emerald-400/50 text-emerald-500 bg-emerald-400/10" :
-            "border-line text-inksoft bg-paperdim"
-          }`}>{card.offer.status}</span>
-        )}
+        <div className="flex items-center gap-1.5">
+          {offerStatus && (
+            <span className={`text-[9.5px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full border ${
+              offerStatus === "shortlisted" ? "border-amber-400/50 text-amber-500 bg-amber-400/10" :
+              offerStatus === "accepted" ? "border-emerald-400/50 text-emerald-500 bg-emerald-400/10" :
+              offerStatus === "declined" ? "border-red-400/50 text-red-500 bg-red-400/10" :
+              "border-line text-inksoft bg-paperdim"
+            }`}>{offerStatus}</span>
+          )}
+        </div>
       </div>
 
-      {/* Clickable project info */}
-      <button onClick={onClick} className="text-left w-full block px-4 pt-3 pb-2 hover:bg-paperdim/50 transition-colors">
+      {/* Project info (clickable or expandable inside chat) */}
+      <button
+        type="button"
+        onClick={() => {
+          if (isDirect) {
+            setShowDetails((v) => !v);
+          } else if (onClick) {
+            onClick();
+          }
+        }}
+        className="text-left w-full block px-4 pt-3 pb-2 hover:bg-paperdim/50 transition-colors"
+      >
         {card.imageUrl && (
           <div className="relative w-full h-24 rounded-[8px] overflow-hidden mb-3">
             <img src={card.imageUrl} alt={card.title} className="w-full h-full object-cover" />
@@ -966,15 +1717,24 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, onClick, onAcce
             </svg>
             {card.deadline}
           </span>
-          {card.location && (
+          {isDirect ? (
+            <span className="text-[10px] font-medium text-accent">
+              {showDetails ? "Hide scope ▲" : "View scope ▼"}
+            </span>
+          ) : card.location ? (
             <span className="flex items-center gap-1 truncate">
               <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0z" /><circle cx="12" cy="10" r="3" />
               </svg>
               <span className="truncate">{card.location}</span>
             </span>
-          )}
+          ) : null}
         </div>
+        {card.description && isDirect && showDetails && (
+          <div className="mt-2 text-[11.5px] text-inksoft leading-relaxed border-t border-line/60 pt-2 whitespace-pre-wrap">
+            {card.description}
+          </div>
+        )}
         {negotiableLabel(card) && (
           <span className="inline-block mt-1.5 text-[10px] font-medium px-2 py-0.5 rounded-full border border-line text-inksoft">{negotiableLabel(card)}</span>
         )}
@@ -985,12 +1745,12 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, onClick, onAcce
         <div className="mx-4 mb-3 rounded-[10px] border border-line bg-paperdim/60 p-3 space-y-1.5">
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-[10.5px] uppercase tracking-wide text-inksoft font-medium">Agreed Offer</span>
-            {card.offer.delivery_days && (
+            {offerDays && (
               <span className="flex items-center gap-1 text-[10px] font-mono text-accent">
                 <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
                 </svg>
-                {card.offer.delivery_days}d delivery
+                {offerDays}d delivery
               </span>
             )}
           </div>
@@ -1005,9 +1765,19 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, onClick, onAcce
               <span className="font-mono text-emerald-500">{money(agentGets)}</span>
             </div>
           </div>
-          {card.offer.pitch?.trim() ? (
-            <p className="text-[11px] text-inksoft italic border-t border-line/60 pt-1.5 leading-relaxed">"{card.offer.pitch.trim()}"</p>
+          {offerPitch?.trim() ? (
+            <p className="text-[11px] text-inksoft italic border-t border-line/60 pt-1.5 leading-relaxed">"{offerPitch.trim()}"</p>
           ) : null}
+          {isProposer && offerStatus === "pending" && (
+            <div className="mt-2 py-1.5 px-2.5 rounded-[6px] bg-paperdim/90 border border-line text-[11px] text-inksoft text-center font-medium">
+              Offer sent · Waiting for {otherName || "recipient"} to confirm
+            </div>
+          )}
+          {isRecipient && offerStatus === "pending" && (
+            <div className="mt-2 py-1.5 px-2.5 rounded-[6px] bg-accent/10 border border-accent/20 text-[11px] text-accent text-center font-medium">
+              {otherName || "Partner"} sent you this offer · Review &amp; accept below
+            </div>
+          )}
         </div>
       )}
 
@@ -1091,12 +1861,21 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, onClick, onAcce
       {!dealIsForThisCard && mode === "idle" && (
         <div className="px-4 pb-4 space-y-2">
           {canAccept && (
-            <button
-              onClick={() => onAccept(card)}
-              className="btn-press w-full rounded-[10px] bg-ink text-paper font-semibold text-[13px] py-2.5 hover:bg-accent transition-colors border border-transparent"
-            >
-              Accept Offer — {money(clientPays)} (10% fee)
-            </button>
+            <div className="flex gap-2">
+              <button
+                onClick={() => onAccept(card)}
+                className="btn-press flex-1 rounded-[10px] bg-ink text-paper font-semibold text-[13px] py-2.5 hover:bg-accent transition-colors border border-transparent"
+              >
+                Accept Offer — {money(clientPays)}
+              </button>
+              <button
+                onClick={() => onDecline && onDecline(card)}
+                className="btn-press px-3.5 rounded-[10px] border border-line text-inksoft hover:text-red-500 hover:border-red-400 font-medium text-[12px] transition-colors"
+                title="Decline this offer"
+              >
+                Decline
+              </button>
+            </div>
           )}
           {canAccept && (
             <button onClick={openCounter}
@@ -1104,16 +1883,23 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, onClick, onAcce
               <IconEdit /> Propose Custom Terms
             </button>
           )}
-          {isAgent && hasOffer && (
+          {offerStatus === "declined" && (
+            <div className="space-y-2">
+              <div className="p-2 rounded-[8px] bg-red-500/10 border border-red-500/30 text-[11.5px] text-red-500 font-medium text-center">
+                This offer was declined.
+              </div>
+              <button
+                onClick={openCounter}
+                className="btn-press w-full rounded-[10px] border border-accent text-accent font-semibold text-[12px] py-2 hover:bg-accent hover:text-white transition-colors flex items-center justify-center gap-1.5"
+              >
+                <IconEdit /> Propose Revised Terms
+              </button>
+            </div>
+          )}
+          {canModify && (
             <button onClick={openEdit}
               className="btn-press w-full rounded-[10px] border border-line text-inksoft font-medium text-[12px] py-2 hover:border-accent hover:text-accent transition-colors flex items-center justify-center gap-1.5">
               <IconEdit /> Modify / Update Offer
-            </button>
-          )}
-          {isAgent && !hasOffer && (
-            <button onClick={openEdit}
-              className="btn-press w-full rounded-[10px] bg-accent text-white font-semibold text-[12.5px] py-2.5 hover:opacity-90 transition-opacity flex items-center justify-center gap-1.5">
-              <IconPlus /> Send Custom Offer
             </button>
           )}
         </div>

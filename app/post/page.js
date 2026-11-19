@@ -62,6 +62,7 @@ export default function PostProjectPage() {
   const [targetThreadId, setTargetThreadId] = useState(null);
   const [targetAgentId, setTargetAgentId] = useState(null);
   const [targetAgentName, setTargetAgentName] = useState("");
+  const [threadActiveDeal, setThreadActiveDeal] = useState(null);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -76,6 +77,22 @@ export default function PostProjectPage() {
       }
     }
   }, []);
+
+  useEffect(() => {
+    if (!targetThreadId) return;
+    supabase
+      .from("deals")
+      .select("id, status, projects(title)")
+      .eq("thread_id", targetThreadId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data && !["completed", "cancelled"].includes(data.status)) {
+          setThreadActiveDeal(data);
+        }
+      });
+  }, [targetThreadId]);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
@@ -160,6 +177,11 @@ export default function PostProjectPage() {
     if (!user || posting) return;
     setSubmitError("");
 
+    if (threadActiveDeal) {
+      setSubmitError(`Cannot create project: An active project ("${threadActiveDeal.projects?.title || "Active Project"}") is currently in progress for this conversation. You must complete or cancel it before starting a new one.`);
+      return;
+    }
+
     const { ok, district, min, max } = validate();
     if (!ok) return;
 
@@ -181,6 +203,7 @@ export default function PostProjectPage() {
       budget_min: min,
       budget_max: max,
       budget_negotiable: form.negotiable === "negotiable",
+      status: targetThreadId ? "direct" : "open",
     }).select().single();
 
     if (error) {
@@ -315,6 +338,17 @@ export default function PostProjectPage() {
               ← Return to conversation
             </button>
           )}
+        </div>
+      )}
+
+      {threadActiveDeal && (
+        <div className="mb-6 p-4 rounded-[12px] bg-amber-500/10 border border-amber-500/30 text-amber-600 text-[13px] flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <strong>Active project in progress:</strong> A project ("{threadActiveDeal.projects?.title || "Active Project"}") is currently active in this conversation. Unless the previous project is completed or cancelled, new projects cannot be created.
+          </div>
+          <button type="button" onClick={() => router.push(`/messages/${targetThreadId}`)} className="underline font-semibold shrink-0">
+            Return to chat →
+          </button>
         </div>
       )}
 
@@ -456,7 +490,7 @@ export default function PostProjectPage() {
 
         {submitError && <p className="text-[13px] text-red-500">{submitError}</p>}
 
-        <PrimaryButton type="submit" disabled={posting} className="w-full">
+        <PrimaryButton type="submit" disabled={posting || !!threadActiveDeal} className="w-full">
           {posting ? "Posting…" : targetAgentName ? `Create Project for ${targetAgentName}` : "Post Project"}
         </PrimaryButton>
       </form>

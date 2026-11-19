@@ -4,6 +4,7 @@ import Link from "next/link";
 import { createClient } from "../lib/supabase/client";
 import { Avatar, Pill, CATEGORIES, SKILL_OPTIONS, initials, StatusBadge, IconStar } from "../components/ui";
 import { budgetLabel, negotiableLabel } from "../lib/format";
+import { checkIsAdmin } from "../lib/admin";
 import SearchSuggest from "../components/SearchSuggest";
 import ShowcaseStrip from "../components/ShowcaseStrip";
 
@@ -136,12 +137,49 @@ function CardCover({ p }) {
   );
 }
 
-function ProjectCard({ p }) {
+function ProjectCard({ p, isAdmin, onDelete }) {
   const isFirm = p.is_firm || p.owner_role === "Firm";
   const ratingText = p.owner_rating ? p.owner_rating : "New";
+  const supabase = createClient();
+  const [deleting, setDeleting] = useState(false);
+
+  async function handleAdminDelete(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!window.confirm(`Admin: Permanently delete post "${p.title}"? This cannot be undone.`)) return;
+    setDeleting(true);
+    try {
+      const { error: rpcErr } = await supabase.rpc("admin_delete_project", { p_project_id: p.id });
+      if (rpcErr) {
+        console.warn("admin_delete_project RPC fallback:", rpcErr.message);
+        const { error: delErr } = await supabase.from("projects").delete().eq("id", p.id);
+        if (delErr) throw delErr;
+      }
+      onDelete?.(p.id);
+    } catch (err) {
+      window.alert("Failed to delete post: " + (err.message || "Unknown error"));
+      setDeleting(false);
+    }
+  }
 
   return (
-    <div className="tick card-lift bg-surface border border-line rounded-[14px] overflow-hidden flex flex-col w-full h-[420px] shadow-sm hover:border-accent/40 transition-colors">
+    <div className="relative tick card-lift bg-surface border border-line rounded-[14px] overflow-hidden flex flex-col w-full h-[420px] shadow-sm hover:border-accent/40 transition-colors group">
+      {isAdmin && (
+        <button
+          type="button"
+          onClick={handleAdminDelete}
+          disabled={deleting}
+          title="Delete post (Admin)"
+          className="absolute top-2.5 right-2.5 z-20 h-7 px-2 rounded-full bg-red-600/90 hover:bg-red-600 text-white text-[11px] font-semibold flex items-center gap-1 shadow-lg transition-all hover:scale-105 disabled:opacity-50"
+        >
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="3 6 5 6 21 6"></polyline>
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+          </svg>
+          <span>{deleting ? "…" : "Delete"}</span>
+        </button>
+      )}
+
       <CardCover p={p} />
 
       <Link href={"/projects/" + p.id} className="flex-1 min-h-0 p-4 flex flex-col gap-2 overflow-hidden text-left bg-surface">
@@ -207,10 +245,15 @@ export default function FeedPage() {
   const supabase = createClient();
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [cat, setCat] = useState("All");
   const [query, setQuery] = useState("");
   const [howItWorksVisible, setHowItWorksVisible] = useState(false);
   const howItWorksRef = useRef(null);
+
+  useEffect(() => {
+    checkIsAdmin(supabase).then((ok) => setIsAdmin(ok));
+  }, []);
 
   useEffect(() => {
     const el = howItWorksRef.current;
@@ -240,7 +283,6 @@ export default function FeedPage() {
         .from("projects")
         .select("*, profiles!projects_owner_id_fkey(id, display_name, avatar_url, account_type, rating_sum, rating_count)")
         .or("status.eq.open,status.is.null")
-        .eq("hidden", false)
         .order("created_at", { ascending: false })
         .limit(50);
       if (cancelled) return;
@@ -251,13 +293,18 @@ export default function FeedPage() {
         return;
       }
 
+      // Strictly exclude any direct chat projects from the public feed
+      const publicProjects = (data || []).filter(
+        (p) => p.status !== "direct" && p.status !== "chat"
+      );
+
       // Collect up to 3 images per project, in upload order.
       const imagesByProject = {};
-      if (data.length > 0) {
+      if (publicProjects.length > 0) {
         const { data: fileRows } = await supabase
           .from("project_files")
           .select("project_id, file_path, file_type, created_at")
-          .in("project_id", data.map((p) => p.id))
+          .in("project_id", publicProjects.map((p) => p.id))
           .order("created_at", { ascending: true });
         if (cancelled) return;
         (fileRows || []).forEach((f) => {
@@ -269,7 +316,7 @@ export default function FeedPage() {
       }
 
       // Check which owners are firms
-      const ownerIds = Array.from(new Set((data || []).map((p) => p.owner_id).filter(Boolean)));
+      const ownerIds = Array.from(new Set(publicProjects.map((p) => p.owner_id).filter(Boolean)));
       let firmMap = {};
       if (ownerIds.length > 0) {
         const { data: firmRows } = await supabase
@@ -282,7 +329,7 @@ export default function FeedPage() {
       }
 
       setProjects(
-        data.map((p) => {
+        publicProjects.map((p) => {
           const ownerFirm = firmMap[p.owner_id];
           const prof = p.profiles || {};
           const isFirm = prof.account_type === "firm" || !!ownerFirm;
@@ -411,7 +458,14 @@ export default function FeedPage() {
             </div>
           ) : (
             <div className={GRID_CLASS}>
-              {filtered.map((p) => <ProjectCard key={p.id} p={p} />)}
+              {filtered.map((p) => (
+                <ProjectCard
+                  key={p.id}
+                  p={p}
+                  isAdmin={isAdmin}
+                  onDelete={(id) => setProjects((prev) => prev.filter((item) => item.id !== id))}
+                />
+              ))}
             </div>
           )}
         </div>
