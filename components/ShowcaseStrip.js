@@ -10,7 +10,9 @@ export default function ShowcaseStrip() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeSlide, setActiveSlide] = useState(0);
+  const [isInteracting, setIsInteracting] = useState(false);
   const sliderRef = useRef(null);
+  const pauseTimerRef = useRef(null);
 
   useEffect(() => {
     supabase
@@ -42,10 +44,43 @@ export default function ShowcaseStrip() {
     return () => el.removeEventListener("scroll", onScroll);
   }, [items.length]);
 
+  /* Automatic slideshow for mobile — advances every 3.5s unless touched */
+  useEffect(() => {
+    if (items.length <= 1) return;
+
+    const interval = setInterval(() => {
+      if (isInteracting) return;
+      const el = sliderRef.current;
+      if (!el || el.clientWidth === 0) return;
+
+      setActiveSlide((prev) => {
+        const next = (prev + 1) % items.length;
+        el.scrollTo({ left: next * el.clientWidth, behavior: "smooth" });
+        return next;
+      });
+    }, 3500);
+
+    return () => clearInterval(interval);
+  }, [items.length, isInteracting]);
+
+  const handleInteractionStart = () => {
+    setIsInteracting(true);
+    if (pauseTimerRef.current) clearTimeout(pauseTimerRef.current);
+  };
+
+  const handleInteractionEnd = () => {
+    if (pauseTimerRef.current) clearTimeout(pauseTimerRef.current);
+    pauseTimerRef.current = setTimeout(() => {
+      setIsInteracting(false);
+    }, 4500);
+  };
+
   function goTo(i) {
     const el = sliderRef.current;
     if (!el) return;
+    handleInteractionStart();
     el.scrollTo({ left: i * el.clientWidth, behavior: "smooth" });
+    handleInteractionEnd();
   }
 
   if (loading || items.length === 0) return null;
@@ -133,6 +168,10 @@ export default function ShowcaseStrip() {
         <div className="lg:hidden">
           <div
             ref={sliderRef}
+            onTouchStart={handleInteractionStart}
+            onTouchEnd={handleInteractionEnd}
+            onMouseEnter={handleInteractionStart}
+            onMouseLeave={handleInteractionEnd}
             className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar -mx-5 px-5 gap-4"
           >
             {items.map((item, index) => (

@@ -7,9 +7,23 @@ export default function PortfolioViewer({ item, owner, supabase, onClose, voteBu
   const [fullItem, setFullItem] = useState(item);
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [current, setCurrent] = useState(0);
+  const [isMobile, setIsMobile] = useState(false);
+  const [useGoogleViewer, setUseGoogleViewer] = useState(false);
   const modalRef = useRef(null);
   const scrollRef = useRef(null);
   const refs = useRef([]);
+
+  /* Detect mobile device to use Google Docs PDF engine by default for inline viewing */
+  useEffect(() => {
+    const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
+    const mobileDetected =
+      /Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua) ||
+      (typeof window !== "undefined" && window.innerWidth < 768);
+    setIsMobile(mobileDetected);
+    if (mobileDetected) {
+      setUseGoogleViewer(true);
+    }
+  }, []);
 
   /* ── Lock body scroll ── */
   useEffect(() => {
@@ -98,8 +112,8 @@ export default function PortfolioViewer({ item, owner, supabase, onClose, voteBu
   return (
     <div
       onClick={handleBackdropClick}
-      className="fixed inset-0 z-[100] flex items-center justify-center animate-in fade-in duration-200 select-none"
-      style={{ background: "rgba(6,5,3,0.82)" }}
+      className="fixed inset-0 z-[100] flex items-center justify-center sm:p-3 md:p-6 animate-in fade-in duration-200 select-none"
+      style={{ background: "rgba(6,5,3,0.85)" }}
       role="dialog"
       aria-modal="true"
       aria-label={fullItem?.title || "Portfolio viewer"}
@@ -109,7 +123,7 @@ export default function PortfolioViewer({ item, owner, supabase, onClose, voteBu
 
       {/*
         Modal shell
-        Mobile:  full viewport
+        Mobile:  exact viewport bounds (100dvh) without overflow clipping
         sm:      96vw × 96vh, rounded
         md+:     16:9, 84vw, side gaps show blurred backdrop
       */}
@@ -120,8 +134,8 @@ export default function PortfolioViewer({ item, owner, supabase, onClose, voteBu
           "relative z-10 flex flex-col overflow-hidden",
           "bg-[#141310] shadow-[0_40px_100px_rgba(0,0,0,0.9)]",
           "border border-white/[0.1]",
-          /* Mobile */
-          "w-screen h-screen rounded-none",
+          /* Mobile: exact viewport height, no clipping */
+          "w-full h-full max-h-[100dvh] rounded-none",
           /* sm */
           "sm:w-[96vw] sm:h-[96vh] sm:rounded-[16px]",
           /* Desktop — 16:9 with generous side margins */
@@ -133,7 +147,7 @@ export default function PortfolioViewer({ item, owner, supabase, onClose, voteBu
             HEADER BAR
             ─── high-contrast white text ───
             ═══════════════════════════════════ */}
-        <header className="shrink-0 flex items-center gap-3 px-4 sm:px-6 py-3 md:py-4 min-h-[54px] md:min-h-[70px] bg-black/60 border-b border-white/[0.12] backdrop-blur-sm">
+        <header className="shrink-0 flex items-center gap-3 px-3.5 sm:px-6 py-2.5 sm:py-3 md:py-4 min-h-[58px] md:min-h-[70px] bg-black/70 border-b border-white/[0.12] backdrop-blur-sm">
 
           {/* Cover thumb */}
           {coverThumb && (
@@ -143,7 +157,7 @@ export default function PortfolioViewer({ item, owner, supabase, onClose, voteBu
           )}
 
           {/* Title + meta */}
-          <div className="flex-1 min-w-0 flex flex-col justify-center gap-[4px] md:gap-[6px] overflow-hidden">
+          <div className="flex-1 min-w-0 flex flex-col justify-center gap-[3px] md:gap-[6px] overflow-hidden">
             {/* Row 1: title + PDF badge */}
             <div className="flex items-center gap-2 min-w-0">
               <h2 className="text-white font-semibold text-[14px] md:text-[16px] leading-tight truncate">
@@ -202,7 +216,7 @@ export default function PortfolioViewer({ item, owner, supabase, onClose, voteBu
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/22 text-white text-[14px] flex items-center justify-center transition-colors border border-white/10"
+              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/22 text-white text-[14px] flex items-center justify-center transition-colors border border-white/10 shrink-0"
             >
               ✕
             </button>
@@ -216,50 +230,66 @@ export default function PortfolioViewer({ item, owner, supabase, onClose, voteBu
 
           {/* ── PDF Mode ── */}
           {isPdf && (
-            <div className="w-full h-full flex flex-col bg-[#0d0c09]">
+            <div className="w-full h-full flex flex-col bg-[#0d0c09] relative">
 
-              {/* Slim top bar: download links — hidden on mobile to save space */}
-              <div className="hidden sm:flex shrink-0 items-center justify-end gap-5 px-5 py-2 border-b border-white/[0.08] bg-black/30">
+              {/* PDF Action Bar */}
+              <div className="shrink-0 flex items-center justify-between gap-3 px-3.5 sm:px-5 py-2 border-b border-white/[0.08] bg-black/40">
+                <div className="flex items-center gap-2 text-[11px] sm:text-[12px] text-white/70 min-w-0">
+                  <span className="w-2 h-2 rounded-full bg-accent animate-pulse shrink-0"></span>
+                  <span className="truncate">{useGoogleViewer ? "Google PDF Engine" : "Native PDF Viewer"}</span>
+                  {isMobile && (
+                    <button
+                      type="button"
+                      onClick={() => setUseGoogleViewer((v) => !v)}
+                      className="ml-1 text-[10px] px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white/90 transition-colors shrink-0"
+                    >
+                      {useGoogleViewer ? "Try Direct" : "Try Google"}
+                    </button>
+                  )}
+                </div>
+
                 {pdfUrl && (
-                  <>
-                    <a href={pdfUrl} download target="_blank" rel="noopener noreferrer"
-                      className="text-[12px] text-white/55 hover:text-white transition-colors">
-                      Download ↓
+                  <div className="flex items-center gap-2 shrink-0">
+                    <a
+                      href={pdfUrl}
+                      download
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[11px] sm:text-[12px] text-white/70 hover:text-white transition-colors flex items-center gap-1 px-2.5 py-1 rounded bg-white/10 hover:bg-white/20"
+                    >
+                      <span>Download</span>
+                      <span className="text-[10px]">↓</span>
                     </a>
-                    <a href={pdfUrl} target="_blank" rel="noopener noreferrer"
-                      className="text-[12px] text-white/55 hover:text-white transition-colors">
-                      Open in browser ↗
+                    <a
+                      href={pdfUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[11px] sm:text-[12px] text-accent hover:underline transition-colors flex items-center gap-1 font-medium px-2.5 py-1 rounded bg-accent/15 hover:bg-accent/25"
+                    >
+                      <span>Open tab</span>
+                      <span className="text-[10px]">↗</span>
                     </a>
-                  </>
+                  </div>
                 )}
               </div>
 
-              {/* Mobile: download link as overlay button */}
-              {pdfUrl && (
-                <div className="sm:hidden absolute top-2 right-2 z-10 flex gap-2">
-                  <a href={pdfUrl} download target="_blank" rel="noopener noreferrer"
-                    className="px-3 py-1.5 rounded-[8px] bg-black/70 backdrop-blur-sm text-white text-[11px] font-medium border border-white/15">
-                    Download ↓
-                  </a>
-                  <a href={pdfUrl} target="_blank" rel="noopener noreferrer"
-                    className="px-3 py-1.5 rounded-[8px] bg-black/70 backdrop-blur-sm text-white text-[11px] font-medium border border-white/15">
-                    ↗
-                  </a>
-                </div>
-              )}
-
-              {/* PDF iframe — takes all remaining height */}
-              <div className="flex-1 min-h-0 w-full overflow-hidden bg-white">
+              {/* PDF iframe */}
+              <div className="flex-1 min-h-0 w-full overflow-hidden bg-white relative">
                 {pdfUrl ? (
                   <iframe
-                    src={`${pdfUrl}#toolbar=0&navpanes=0&scrollbar=1`}
+                    key={useGoogleViewer ? "google-pdf" : "native-pdf"}
+                    src={
+                      useGoogleViewer
+                        ? `https://docs.google.com/viewer?url=${encodeURIComponent(pdfUrl)}&embedded=true`
+                        : `${pdfUrl}#toolbar=0&navpanes=0&scrollbar=1`
+                    }
                     className="w-full h-full border-0 block"
-                    style={{ minHeight: 0 }}
+                    style={{ minHeight: "100%" }}
                     title={fullItem?.title || "PDF Document"}
                   />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center text-black/30 text-[13px]">
-                    {loadingDetails ? "Loading…" : "Document unavailable"}
+                    {loadingDetails ? "Loading document…" : "Document unavailable"}
                   </div>
                 )}
               </div>

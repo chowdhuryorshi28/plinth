@@ -71,6 +71,16 @@ export default function HelplineFeedbackWidget() {
   // Expanded FAQ state
   const [openFaq, setOpenFaq] = useState(null);
 
+  // Floating button collapse transition (becomes circular after page entrance so it doesn't hide text)
+  const [collapsed, setCollapsed] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setCollapsed(true);
+    }, 2400);
+    return () => clearTimeout(timer);
+  }, []);
+
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
       const u = data?.user || null;
@@ -234,23 +244,33 @@ export default function HelplineFeedbackWidget() {
   return (
     <>
       {/* Floating Action Button */}
-      <div className="fixed bottom-5 right-5 z-40 flex items-center gap-2">
+      <div className="fixed bottom-5 right-5 z-40">
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="group flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-ink text-paper hover:bg-accent border border-line/30 shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105"
+          className={`group flex items-center bg-ink text-paper hover:bg-accent border border-line/30 shadow-xl hover:shadow-2xl transition-all duration-500 ease-in-out hover:scale-105 active:scale-95 ${
+            collapsed
+              ? "w-11 h-11 justify-center rounded-full p-0 hover:w-auto hover:px-3.5 hover:rounded-full"
+              : "px-3.5 py-2.5 rounded-full"
+          }`}
           aria-label="Open Helpline and Feedback"
           title="Plinth Helpline & Feedback"
         >
           {/* Headset / Support Icon */}
-          <span className="relative flex items-center justify-center">
+          <span className="relative flex items-center justify-center shrink-0 w-5 h-5">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
               <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
             </svg>
             <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
           </span>
-          <span className="text-[13px] font-semibold tracking-wide">
+          <span
+            className={`text-[13px] font-semibold tracking-wide whitespace-nowrap overflow-hidden transition-all duration-500 ease-in-out ${
+              collapsed
+                ? "max-w-0 opacity-0 group-hover:max-w-[200px] group-hover:opacity-100 group-hover:ml-2"
+                : "max-w-[200px] opacity-100 ml-2"
+            }`}
+          >
             Helpline &amp; Feedback
           </span>
         </button>
