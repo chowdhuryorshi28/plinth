@@ -1,5 +1,5 @@
 -- ============================================================
--- Feature: Admins Can Delete Any User Account
+-- Feature: Admins Can Delete Any User Account (FIXED)
 -- Run this in your Supabase SQL Editor: paste and click Run
 -- ============================================================
 
@@ -67,26 +67,23 @@ BEGIN
     RAISE EXCEPTION 'Cannot delete your own admin account';
   END IF;
 
-  -- Nullify audit references
-  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'profile_verifications') THEN
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'profile_verifications' AND column_name = 'reviewed_by') THEN
-      UPDATE profile_verifications SET reviewed_by = NULL WHERE reviewed_by = p_user_id;
-    END IF;
+  -- ── STEP 0: Nullify any nullable FK references pointing TO this user ──────
+  -- profile_verifications.reviewed_by
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'profile_verifications' AND column_name = 'reviewed_by') THEN
+    UPDATE profile_verifications SET reviewed_by = NULL WHERE reviewed_by = p_user_id;
   END IF;
 
-  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'firms') THEN
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'firms' AND column_name = 'verified_by') THEN
-      UPDATE firms SET verified_by = NULL WHERE verified_by = p_user_id;
-    END IF;
+  -- firms.verified_by
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'firms' AND column_name = 'verified_by') THEN
+    UPDATE firms SET verified_by = NULL WHERE verified_by = p_user_id;
   END IF;
 
-  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'portfolio_votes') THEN
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'portfolio_votes' AND column_name = 'void_by') THEN
-      UPDATE portfolio_votes SET void_by = NULL WHERE void_by = p_user_id;
-    END IF;
+  -- portfolio_votes.void_by
+  IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'portfolio_votes' AND column_name = 'void_by') THEN
+    UPDATE portfolio_votes SET void_by = NULL WHERE void_by = p_user_id;
   END IF;
 
-  -- 1. Portfolio votes & showcase items
+  -- ── STEP 1: Portfolio showcase items & votes ──────────────────────────────
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'portfolio_votes') THEN
     DELETE FROM portfolio_votes WHERE voter_id = p_user_id;
   END IF;
@@ -101,15 +98,67 @@ BEGIN
     DELETE FROM portfolio_items WHERE profile_id = p_user_id;
   END IF;
 
-  -- 2. Ratings / reviews
-  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'ratings') THEN
-    DELETE FROM ratings WHERE rater_id = p_user_id OR ratee_id = p_user_id;
+  -- ── STEP 2: Deals cascade (child rows first, then the deal rows) ──────────
+  -- deals table uses owner_id / helper_id (not client_id / agent_id)
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'deals') THEN
+
+    -- skill_ratings -> rating_id -> ratings -> deal_id
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'skill_ratings') THEN
+      DELETE FROM skill_ratings
+      WHERE rating_id IN (
+        SELECT id FROM ratings
+        WHERE deal_id IN (
+          SELECT id FROM deals WHERE owner_id = p_user_id OR helper_id = p_user_id
+        )
+      );
+    END IF;
+
+    -- ratings -> deal_id
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'ratings') THEN
+      DELETE FROM ratings
+      WHERE deal_id IN (
+        SELECT id FROM deals WHERE owner_id = p_user_id OR helper_id = p_user_id
+      );
+    END IF;
+
+    -- disputes -> deal_id
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'disputes') THEN
+      DELETE FROM disputes
+      WHERE deal_id IN (
+        SELECT id FROM deals WHERE owner_id = p_user_id OR helper_id = p_user_id
+      );
+    END IF;
+
+    -- payments -> deal_id
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'payments') THEN
+      DELETE FROM payments
+      WHERE deal_id IN (
+        SELECT id FROM deals WHERE owner_id = p_user_id OR helper_id = p_user_id
+      );
+    END IF;
+
+    -- Now delete the deals themselves (owner_id / helper_id)
+    DELETE FROM deals WHERE owner_id = p_user_id OR helper_id = p_user_id;
   END IF;
 
-  -- 3. Projects & project files owned by this user
+  -- ── STEP 3: Offers (uses agent_id; project-linked ones go via project delete) ──
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'offers') THEN
+    DELETE FROM offers WHERE agent_id = p_user_id;
+  END IF;
+
+  -- ── STEP 4: Projects owned by this user ───────────────────────────────────
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'projects') THEN
+    -- Delete child rows of projects first
     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'project_files') THEN
       DELETE FROM project_files WHERE project_id IN (SELECT id FROM projects WHERE owner_id = p_user_id);
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'offers') THEN
+      DELETE FROM offers WHERE project_id IN (SELECT id FROM projects WHERE owner_id = p_user_id);
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'notifications') THEN
+      IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'notifications' AND column_name = 'project_id') THEN
+        DELETE FROM notifications WHERE project_id IN (SELECT id FROM projects WHERE owner_id = p_user_id);
+      END IF;
     END IF;
     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'threads') THEN
       UPDATE threads SET project_id = NULL WHERE project_id IN (SELECT id FROM projects WHERE owner_id = p_user_id);
@@ -117,58 +166,52 @@ BEGIN
     DELETE FROM projects WHERE owner_id = p_user_id;
   END IF;
 
-  -- 4. Deals and offers
-  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'payments') THEN
-    DELETE FROM payments WHERE payer_id = p_user_id OR payee_id = p_user_id;
+  -- ── STEP 5: Ratings the user gave or received outside project context ──────
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'ratings') THEN
+    DELETE FROM ratings WHERE rater_id = p_user_id OR ratee_id = p_user_id;
   END IF;
 
-  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'offers') THEN
-    DELETE FROM offers WHERE sender_id = p_user_id OR recipient_id = p_user_id;
-  END IF;
-
-  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'deals') THEN
-    DELETE FROM deals WHERE client_id = p_user_id OR agent_id = p_user_id;
-  END IF;
-
-  -- 5. Messages and threads
+  -- ── STEP 6: Messages and threads ──────────────────────────────────────────
+  -- threads use owner_id / helper_id (not client_id / agent_id)
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'messages') THEN
     DELETE FROM messages WHERE sender_id = p_user_id;
   END IF;
 
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'threads') THEN
-    DELETE FROM threads WHERE client_id = p_user_id OR agent_id = p_user_id;
+    DELETE FROM threads WHERE owner_id = p_user_id OR helper_id = p_user_id;
   END IF;
 
-  -- 6. Withdrawals and disputes
+  -- ── STEP 7: Withdrawals ───────────────────────────────────────────────────
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'withdrawals') THEN
     DELETE FROM withdrawals WHERE user_id = p_user_id;
   END IF;
 
+  -- ── STEP 8: Remaining disputes raised by this user ────────────────────────
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'disputes') THEN
     DELETE FROM disputes WHERE raised_by = p_user_id;
   END IF;
 
-  -- 7. Helpline feedback
+  -- ── STEP 9: Helpline feedback ─────────────────────────────────────────────
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'helpline_feedback') THEN
     DELETE FROM helpline_feedback WHERE user_id = p_user_id;
   END IF;
 
-  -- 8. Verifications
+  -- ── STEP 10: Verifications ────────────────────────────────────────────────
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'profile_verifications') THEN
     DELETE FROM profile_verifications WHERE user_id = p_user_id;
   END IF;
 
-  -- 9. Firms
+  -- ── STEP 11: Firms ────────────────────────────────────────────────────────
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'firms') THEN
     DELETE FROM firms WHERE profile_id = p_user_id;
   END IF;
 
-  -- 10. Notifications
+  -- ── STEP 12: Notifications ────────────────────────────────────────────────
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'notifications') THEN
     DELETE FROM notifications WHERE user_id = p_user_id;
   END IF;
 
-  -- 11. Delete the profile and auth.users record
+  -- ── STEP 13: Delete the profile and auth.users record ─────────────────────
   DELETE FROM profiles WHERE id = p_user_id;
   DELETE FROM auth.users WHERE id = p_user_id;
 

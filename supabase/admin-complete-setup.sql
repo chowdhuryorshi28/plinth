@@ -263,9 +263,36 @@ BEGIN
     DELETE FROM portfolio_items WHERE profile_id = p_user_id;
   END IF;
 
-  -- Ratings
-  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'ratings') THEN
-    DELETE FROM ratings WHERE rater_id = p_user_id OR ratee_id = p_user_id;
+  -- Deals cascade: child rows first (deals uses owner_id / helper_id)
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'deals') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'skill_ratings') THEN
+      DELETE FROM skill_ratings WHERE rating_id IN (
+        SELECT id FROM ratings WHERE deal_id IN (
+          SELECT id FROM deals WHERE owner_id = p_user_id OR helper_id = p_user_id
+        )
+      );
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'ratings') THEN
+      DELETE FROM ratings WHERE deal_id IN (
+        SELECT id FROM deals WHERE owner_id = p_user_id OR helper_id = p_user_id
+      );
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'disputes') THEN
+      DELETE FROM disputes WHERE deal_id IN (
+        SELECT id FROM deals WHERE owner_id = p_user_id OR helper_id = p_user_id
+      );
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'payments') THEN
+      DELETE FROM payments WHERE deal_id IN (
+        SELECT id FROM deals WHERE owner_id = p_user_id OR helper_id = p_user_id
+      );
+    END IF;
+    DELETE FROM deals WHERE owner_id = p_user_id OR helper_id = p_user_id;
+  END IF;
+
+  -- Offers (agent_id column)
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'offers') THEN
+    DELETE FROM offers WHERE agent_id = p_user_id;
   END IF;
 
   -- Projects owned by this user
@@ -273,35 +300,30 @@ BEGIN
     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'project_files') THEN
       DELETE FROM project_files WHERE project_id IN (SELECT id FROM projects WHERE owner_id = p_user_id);
     END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'offers') THEN
+      DELETE FROM offers WHERE project_id IN (SELECT id FROM projects WHERE owner_id = p_user_id);
+    END IF;
     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'threads') THEN
       UPDATE threads SET project_id = NULL WHERE project_id IN (SELECT id FROM projects WHERE owner_id = p_user_id);
     END IF;
     DELETE FROM projects WHERE owner_id = p_user_id;
   END IF;
 
-  -- Deals, offers, payments
-  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'payments') THEN
-    DELETE FROM payments WHERE payer_id = p_user_id OR payee_id = p_user_id;
+  -- Ratings the user gave or received
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'ratings') THEN
+    DELETE FROM ratings WHERE rater_id = p_user_id OR ratee_id = p_user_id;
   END IF;
 
-  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'offers') THEN
-    DELETE FROM offers WHERE sender_id = p_user_id OR recipient_id = p_user_id;
-  END IF;
-
-  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'deals') THEN
-    DELETE FROM deals WHERE client_id = p_user_id OR agent_id = p_user_id;
-  END IF;
-
-  -- Messages & threads
+  -- Messages & threads (threads use owner_id / helper_id)
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'messages') THEN
     DELETE FROM messages WHERE sender_id = p_user_id;
   END IF;
 
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'threads') THEN
-    DELETE FROM threads WHERE client_id = p_user_id OR agent_id = p_user_id;
+    DELETE FROM threads WHERE owner_id = p_user_id OR helper_id = p_user_id;
   END IF;
 
-  -- Withdrawals & disputes
+  -- Withdrawals & remaining disputes
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'withdrawals') THEN
     DELETE FROM withdrawals WHERE user_id = p_user_id;
   END IF;
