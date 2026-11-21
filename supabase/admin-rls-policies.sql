@@ -25,6 +25,11 @@ CREATE POLICY "admin_read_profiles" ON profiles
   FOR SELECT TO authenticated
   USING (id = auth.uid() OR is_admin());
 
+DROP POLICY IF EXISTS "admin_delete_profiles" ON profiles;
+CREATE POLICY "admin_delete_profiles" ON profiles
+  FOR DELETE TO authenticated
+  USING (is_admin());
+
 -- ── projects ──────────────────────────────────────────────
 ALTER TABLE projects ENABLE ROW LEVEL SECURITY;
 

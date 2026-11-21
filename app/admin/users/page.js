@@ -93,7 +93,12 @@ export default function AdminUsersPage() {
         if (rpcError) {
           console.warn("admin_delete_user RPC fallback:", rpcError);
           const { error: delErr } = await supabase.from("profiles").delete().eq("id", action.id);
-          if (delErr) throw delErr;
+          if (delErr) {
+            if (delErr.message?.includes("permission denied") || rpcError.message?.includes("function") || rpcError.code === "PGRST202") {
+              throw new Error("Database deletion procedure not installed yet. Please run the SQL script in your Supabase SQL Editor (see supabase/admin-delete-user.sql).");
+            }
+            throw delErr;
+          }
         }
         setRows((prev) => prev.filter((u) => u.person_id !== action.id));
         setAction(null);

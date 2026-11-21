@@ -1,8 +1,41 @@
 -- ============================================================
 -- Feature: Admins Can Delete Any User Account
--- Run this in your Supabase SQL Editor
+-- Run this in your Supabase SQL Editor: paste and click Run
 -- ============================================================
 
+-- 1. Helper function to check if caller is an admin
+CREATE OR REPLACE FUNCTION is_admin()
+RETURNS boolean
+LANGUAGE sql
+SECURITY DEFINER
+STABLE
+AS $$
+  SELECT 
+    coalesce(auth.jwt() ->> 'email' IN ('2109026.doa.ruet@gmail.com', 'screwedone7@gmail.com'), false)
+    OR coalesce((auth.jwt() -> 'user_metadata' ->> 'is_admin')::boolean, false)
+    OR coalesce((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin', false)
+    OR EXISTS (
+      SELECT 1 FROM profiles
+      WHERE id = auth.uid()
+        AND (
+          account_type = 'admin'
+          OR agent_code ILIKE 'AG-ADMIN%'
+          OR display_name ILIKE '%admin%'
+        )
+    );
+$$;
+
+GRANT EXECUTE ON FUNCTION is_admin() TO authenticated, anon;
+
+-- 2. Add DELETE policy on profiles table for admins
+ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "admin_delete_profiles" ON profiles;
+CREATE POLICY "admin_delete_profiles" ON profiles
+  FOR DELETE TO authenticated
+  USING (is_admin());
+
+-- 3. Atomic RPC function to delete a user and clean up all dependencies
 CREATE OR REPLACE FUNCTION admin_delete_user(p_user_id uuid)
 RETURNS boolean
 LANGUAGE plpgsql
