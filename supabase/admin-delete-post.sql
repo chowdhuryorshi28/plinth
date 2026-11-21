@@ -3,6 +3,10 @@
 -- Run this in your Supabase SQL Editor: paste and click Run
 -- ============================================================
 
+-- Drop old versions if any
+DROP FUNCTION IF EXISTS admin_delete_project(uuid) CASCADE;
+DROP FUNCTION IF EXISTS admin_delete_project CASCADE;
+
 -- 1. Helper function to check if caller is an admin (safe: uses JWT & existing profile columns)
 CREATE OR REPLACE FUNCTION is_admin()
 RETURNS boolean
@@ -57,27 +61,68 @@ BEGIN
   END IF;
 
   -- 1. Unlink threads (do not delete the thread, just clear pointer)
-  UPDATE threads SET project_id = NULL WHERE project_id = p_project_id;
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'threads') THEN
+    UPDATE threads SET project_id = NULL WHERE project_id = p_project_id;
+  END IF;
 
   -- 2. Delete messages referencing this project
-  DELETE FROM messages WHERE project_id = p_project_id;
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'messages') THEN
+    IF EXISTS (
+      SELECT 1 FROM information_schema.columns 
+      WHERE table_name = 'messages' AND column_name = 'project_id'
+    ) THEN
+      DELETE FROM messages WHERE project_id = p_project_id;
+    END IF;
+  END IF;
 
-  -- 3. Delete ratings tied to deals of this project
-  DELETE FROM ratings WHERE deal_id IN (SELECT id FROM deals WHERE project_id = p_project_id);
+  -- 3. Delete disputes
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'disputes') THEN
+    DELETE FROM disputes WHERE deal_id IN (SELECT id FROM deals WHERE project_id = p_project_id);
+  END IF;
 
-  -- 4. Delete payments tied to deals of this project
-  DELETE FROM payments WHERE deal_id IN (SELECT id FROM deals WHERE project_id = p_project_id);
+  -- 4. Delete skill_ratings
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'skill_ratings') THEN
+    DELETE FROM skill_ratings WHERE rating_id IN (
+      SELECT id FROM ratings WHERE deal_id IN (SELECT id FROM deals WHERE project_id = p_project_id)
+    );
+  END IF;
 
-  -- 5. Delete deals for this project
-  DELETE FROM deals WHERE project_id = p_project_id;
+  -- 5. Delete ratings tied to deals of this project
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'ratings') THEN
+    DELETE FROM ratings WHERE deal_id IN (SELECT id FROM deals WHERE project_id = p_project_id);
+  END IF;
 
-  -- 6. Delete offers for this project
-  DELETE FROM offers WHERE project_id = p_project_id;
+  -- 6. Delete payments tied to deals of this project
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'payments') THEN
+    DELETE FROM payments WHERE deal_id IN (SELECT id FROM deals WHERE project_id = p_project_id);
+  END IF;
 
-  -- 7. Delete project files
-  DELETE FROM project_files WHERE project_id = p_project_id;
+  -- 7. Delete deals for this project
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'deals') THEN
+    DELETE FROM deals WHERE project_id = p_project_id;
+  END IF;
 
-  -- 8. Delete the project itself
+  -- 8. Delete offers for this project
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'offers') THEN
+    DELETE FROM offers WHERE project_id = p_project_id;
+  END IF;
+
+  -- 9. Delete project files
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'project_files') THEN
+    DELETE FROM project_files WHERE project_id = p_project_id;
+  END IF;
+
+  -- 10. Delete notifications referencing project
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'notifications') THEN
+    IF EXISTS (
+      SELECT 1 FROM information_schema.columns 
+      WHERE table_name = 'notifications' AND column_name = 'project_id'
+    ) THEN
+      DELETE FROM notifications WHERE project_id = p_project_id;
+    END IF;
+  END IF;
+
+  -- 11. Delete the project itself
   DELETE FROM projects WHERE id = p_project_id;
 
   RETURN true;
@@ -88,6 +133,7 @@ GRANT EXECUTE ON FUNCTION admin_delete_project(uuid) TO authenticated;
 
 -- 3. Enable RLS and add DELETE policy on projects table
 ALTER TABLE projects ENABLE ROW LEVEL SECURITY;
+GRANT DELETE ON TABLE projects TO authenticated;
 
 DROP POLICY IF EXISTS "projects_delete_policy" ON projects;
 DROP POLICY IF EXISTS "Owners and admins can delete projects" ON projects;

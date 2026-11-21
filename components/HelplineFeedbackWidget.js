@@ -241,6 +241,11 @@ export default function HelplineFeedbackWidget() {
     setHelplineMessage("");
   }
 
+  // Only show the floating Helpline & Feedback button on the front page
+  if (pathname !== "/") {
+    return null;
+  }
+
   return (
     <>
       {/* Floating Action Button */}

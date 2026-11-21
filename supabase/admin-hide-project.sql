@@ -3,6 +3,11 @@
 -- Run this in your Supabase SQL Editor
 -- ============================================================
 
+-- Drop old versions with any return type or signature
+DROP FUNCTION IF EXISTS admin_set_project_hidden(uuid, boolean, text) CASCADE;
+DROP FUNCTION IF EXISTS admin_set_project_hidden(uuid, boolean) CASCADE;
+DROP FUNCTION IF EXISTS admin_set_project_hidden CASCADE;
+
 CREATE OR REPLACE FUNCTION admin_set_project_hidden(
   p_project uuid,
   p_hide boolean,

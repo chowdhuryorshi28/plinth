@@ -3,6 +3,21 @@
 -- Run this ONCE in your Supabase SQL Editor: paste and click Run
 -- ============================================================
 
+-- 0. Drop any existing functions whose return types or signatures may conflict (resolves error 42P13)
+DROP FUNCTION IF EXISTS admin_set_project_hidden(uuid, boolean, text) CASCADE;
+DROP FUNCTION IF EXISTS admin_set_project_hidden(uuid, boolean) CASCADE;
+DROP FUNCTION IF EXISTS admin_set_project_hidden CASCADE;
+
+DROP FUNCTION IF EXISTS admin_delete_project(uuid) CASCADE;
+DROP FUNCTION IF EXISTS admin_delete_project CASCADE;
+
+DROP FUNCTION IF EXISTS admin_delete_user(uuid) CASCADE;
+DROP FUNCTION IF EXISTS admin_delete_user CASCADE;
+
+DROP FUNCTION IF EXISTS is_admin() CASCADE;
+DROP FUNCTION IF EXISTS is_admin CASCADE;
+
+
 -- 1. Helper function to check if caller is an admin
 CREATE OR REPLACE FUNCTION is_admin()
 RETURNS boolean
@@ -30,12 +45,16 @@ GRANT EXECUTE ON FUNCTION is_admin() TO authenticated, anon;
 
 -- 2. Enable RLS and add DELETE policies on profiles and projects
 ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
+GRANT DELETE ON TABLE profiles TO authenticated;
+
 DROP POLICY IF EXISTS "admin_delete_profiles" ON profiles;
 CREATE POLICY "admin_delete_profiles" ON profiles
   FOR DELETE TO authenticated
   USING (is_admin());
 
 ALTER TABLE projects ENABLE ROW LEVEL SECURITY;
+GRANT DELETE ON TABLE projects TO authenticated;
+
 DROP POLICY IF EXISTS "projects_delete_policy" ON projects;
 DROP POLICY IF EXISTS "admin_delete_projects" ON projects;
 DROP POLICY IF EXISTS "Owners and admins can delete projects" ON projects;
@@ -210,6 +229,25 @@ BEGIN
 
   IF v_caller_id = p_user_id THEN
     RAISE EXCEPTION 'Cannot delete your own admin account';
+  END IF;
+
+  -- Nullify audit / reviewer references so foreign keys don't block
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'profile_verifications') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'profile_verifications' AND column_name = 'reviewed_by') THEN
+      UPDATE profile_verifications SET reviewed_by = NULL WHERE reviewed_by = p_user_id;
+    END IF;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'firms') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'firms' AND column_name = 'verified_by') THEN
+      UPDATE firms SET verified_by = NULL WHERE verified_by = p_user_id;
+    END IF;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'portfolio_votes') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'portfolio_votes' AND column_name = 'void_by') THEN
+      UPDATE portfolio_votes SET void_by = NULL WHERE void_by = p_user_id;
+    END IF;
   END IF;
 
   -- Portfolio votes & pages & items

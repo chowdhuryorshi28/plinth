@@ -3,6 +3,10 @@
 -- Run this in your Supabase SQL Editor: paste and click Run
 -- ============================================================
 
+-- Drop old versions if any
+DROP FUNCTION IF EXISTS admin_delete_user(uuid) CASCADE;
+DROP FUNCTION IF EXISTS admin_delete_user CASCADE;
+
 -- 1. Helper function to check if caller is an admin
 CREATE OR REPLACE FUNCTION is_admin()
 RETURNS boolean
@@ -27,8 +31,9 @@ $$;
 
 GRANT EXECUTE ON FUNCTION is_admin() TO authenticated, anon;
 
--- 2. Add DELETE policy on profiles table for admins
+-- 2. Add DELETE policy on profiles table for admins and grant DELETE
 ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
+GRANT DELETE ON TABLE profiles TO authenticated;
 
 DROP POLICY IF EXISTS "admin_delete_profiles" ON profiles;
 CREATE POLICY "admin_delete_profiles" ON profiles
@@ -62,6 +67,25 @@ BEGIN
     RAISE EXCEPTION 'Cannot delete your own admin account';
   END IF;
 
+  -- Nullify audit references
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'profile_verifications') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'profile_verifications' AND column_name = 'reviewed_by') THEN
+      UPDATE profile_verifications SET reviewed_by = NULL WHERE reviewed_by = p_user_id;
+    END IF;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'firms') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'firms' AND column_name = 'verified_by') THEN
+      UPDATE firms SET verified_by = NULL WHERE verified_by = p_user_id;
+    END IF;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'portfolio_votes') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'portfolio_votes' AND column_name = 'void_by') THEN
+      UPDATE portfolio_votes SET void_by = NULL WHERE void_by = p_user_id;
+    END IF;
+  END IF;
+
   -- 1. Portfolio votes & showcase items
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'portfolio_votes') THEN
     DELETE FROM portfolio_votes WHERE voter_id = p_user_id;
@@ -87,7 +111,6 @@ BEGIN
     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'project_files') THEN
       DELETE FROM project_files WHERE project_id IN (SELECT id FROM projects WHERE owner_id = p_user_id);
     END IF;
-    -- Also unlink any threads pointing to these projects
     IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'threads') THEN
       UPDATE threads SET project_id = NULL WHERE project_id IN (SELECT id FROM projects WHERE owner_id = p_user_id);
     END IF;
@@ -107,7 +130,7 @@ BEGIN
     DELETE FROM deals WHERE client_id = p_user_id OR agent_id = p_user_id;
   END IF;
 
-  -- 5. Chat messages & threads
+  -- 5. Messages and threads
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'messages') THEN
     DELETE FROM messages WHERE sender_id = p_user_id;
   END IF;
@@ -116,7 +139,7 @@ BEGIN
     DELETE FROM threads WHERE client_id = p_user_id OR agent_id = p_user_id;
   END IF;
 
-  -- 6. Withdrawals & disputes
+  -- 6. Withdrawals and disputes
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'withdrawals') THEN
     DELETE FROM withdrawals WHERE user_id = p_user_id;
   END IF;
@@ -125,7 +148,7 @@ BEGIN
     DELETE FROM disputes WHERE raised_by = p_user_id;
   END IF;
 
-  -- 7. Helpline feedback / tickets
+  -- 7. Helpline feedback
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'helpline_feedback') THEN
     DELETE FROM helpline_feedback WHERE user_id = p_user_id;
   END IF;
@@ -145,10 +168,8 @@ BEGIN
     DELETE FROM notifications WHERE user_id = p_user_id;
   END IF;
 
-  -- 11. Delete Profile row
+  -- 11. Delete the profile and auth.users record
   DELETE FROM profiles WHERE id = p_user_id;
-
-  -- 12. Delete Auth User row (from auth.users)
   DELETE FROM auth.users WHERE id = p_user_id;
 
   RETURN true;
