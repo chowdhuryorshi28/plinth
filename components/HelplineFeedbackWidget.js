@@ -401,7 +401,7 @@ export default function HelplineFeedbackWidget() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {/* WhatsApp / Live Hotline */}
                       <a
-                        href="https://wa.me/8801700000000?text=Hello%20Plinth%20Support%2C%20I%20need%20help%20with%20my%20account%2Fproject"
+                        href="https://wa.me/8801840150075?text=Hello%20Plinth%20Support%2C%20I%20need%20help%20with%20my%20account%2Fproject"
                         target="_blank"
                         rel="noopener noreferrer"
                         className="p-3.5 rounded-[10px] border border-line bg-paperdim/50 hover:bg-emerald-500/10 hover:border-emerald-500/40 transition-all flex items-center gap-3 group"
@@ -421,7 +421,7 @@ export default function HelplineFeedbackWidget() {
 
                       {/* Direct Phone Call */}
                       <a
-                        href="tel:+8801700000000"
+                        href="tel:+8801840150075"
                         className="p-3.5 rounded-[10px] border border-line bg-paperdim/50 hover:bg-accent/10 hover:border-accent/40 transition-all flex items-center gap-3 group"
                       >
                         <div className="w-10 h-10 rounded-full bg-accent/20 text-accent flex items-center justify-center font-bold text-[18px] shrink-0 group-hover:scale-110 transition-transform">
@@ -432,7 +432,7 @@ export default function HelplineFeedbackWidget() {
                             Official Hotline
                           </div>
                           <div className="text-[11.5px] text-inksoft">
-                            +880 1700-000000
+                            01840150075
                           </div>
                         </div>
                       </a>

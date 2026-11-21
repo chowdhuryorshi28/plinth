@@ -22,6 +22,16 @@ export default function LoginPage() {
     }
   }, []);
 
+  const signInWithGoogle = async () => {
+    setError("");
+    await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback`,
+      },
+    });
+  };
+
   const submit = async (e) => {
     e.preventDefault();
     setError("");
@@ -69,6 +79,29 @@ export default function LoginPage() {
       <p className="text-[14px] text-inksoft mb-8">Welcome back to your Agent account.</p>
 
       <form onSubmit={submit} className="border border-line rounded-[8px] bg-surface p-6 space-y-5">
+
+        {/* Google Sign-In */}
+        <button
+          type="button"
+          onClick={signInWithGoogle}
+          className="w-full h-11 flex items-center justify-center gap-3 rounded-[4px] border border-line bg-paper hover:bg-paperdim text-[14px] font-medium text-ink transition-colors"
+        >
+          <svg width="18" height="18" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M43.611 20.083H42V20H24V28H35.303C33.654 32.657 29.223 36 24 36C17.373 36 12 30.627 12 24C12 17.373 17.373 12 24 12C27.059 12 29.842 13.154 31.961 15.039L37.618 9.382C34.046 6.053 29.268 4 24 4C12.955 4 4 12.955 4 24C4 35.045 12.955 44 24 44C35.045 44 44 35.045 44 24C44 22.659 43.862 21.35 43.611 20.083Z" fill="#FFC107"/>
+            <path d="M6.306 14.691L12.877 19.51C14.655 15.108 18.961 12 24 12C27.059 12 29.842 13.154 31.961 15.039L37.618 9.382C34.046 6.053 29.268 4 24 4C16.318 4 9.656 8.337 6.306 14.691Z" fill="#FF3D00"/>
+            <path d="M24 44C29.166 44 33.86 42.023 37.409 38.808L31.219 33.57C29.211 35.091 26.715 36 24 36C18.798 36 14.381 32.683 12.717 28.054L6.195 33.079C9.505 39.556 16.227 44 24 44Z" fill="#4CAF50"/>
+            <path d="M43.611 20.083H42V20H24V28H35.303C34.511 30.237 33.072 32.166 31.216 33.571L31.219 33.569L37.409 38.807C36.971 39.205 44 34 44 24C44 22.659 43.862 21.35 43.611 20.083Z" fill="#1976D2"/>
+          </svg>
+          Continue with Google
+        </button>
+
+        {/* Divider */}
+        <div className="flex items-center gap-3">
+          <div className="flex-1 h-px bg-line" />
+          <span className="text-[12px] text-inksoft">or</span>
+          <div className="flex-1 h-px bg-line" />
+        </div>
+
         <div>
           <label htmlFor="email" className="text-[12.5px] font-medium text-inksoft mb-1.5 block">Email</label>
           <input id="email" required type="email" value={email} onChange={(e) => setEmail(e.target.value)}

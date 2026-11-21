@@ -38,7 +38,7 @@ const FAQS = [
   },
   {
     q: "How can I contact Plinth administration directly?",
-    a: "You can call our hotline at +880 1700-000000, reach us on WhatsApp, or submit a request on this page. Our support desk operates everyday from 9:00 AM to 11:00 PM BST.",
+    a: "You can call our hotline at 01840150075, reach us on WhatsApp, or submit a request on this page. Our support desk operates everyday from 9:00 AM to 11:00 PM BST.",
   },
 ];
 
@@ -173,7 +173,7 @@ export default function HelplinePage() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {/* WhatsApp Channel */}
         <a
-          href="https://wa.me/8801700000000?text=Hello%20Plinth%20Support%2C%20I%20need%20assistance"
+          href="https://wa.me/8801840150075?text=Hello%20Plinth%20Support%2C%20I%20need%20assistance"
           target="_blank"
           rel="noopener noreferrer"
           className="border border-line rounded-[14px] bg-surface p-5 hover:border-emerald-500/50 hover:shadow-md transition-all group block"
@@ -194,7 +194,7 @@ export default function HelplinePage() {
 
         {/* Direct Phone Call */}
         <a
-          href="tel:+8801700000000"
+          href="tel:+8801840150075"
           className="border border-line rounded-[14px] bg-surface p-5 hover:border-accent/50 hover:shadow-md transition-all group block"
         >
           <div className="w-12 h-12 rounded-xl bg-accent/15 text-accent flex items-center justify-center text-[22px] mb-3 group-hover:scale-110 transition-transform">
@@ -207,7 +207,7 @@ export default function HelplinePage() {
             Direct telephone assistance for urgent dispute &amp; escrow issues.
           </p>
           <div className="mt-3 text-[12px] font-semibold text-accent font-mono">
-            +880 1700-000000
+            01840150075
           </div>
         </a>
 

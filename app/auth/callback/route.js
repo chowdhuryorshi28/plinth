@@ -38,6 +38,38 @@ export async function GET(request) {
 
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
+      // If this is a Google OAuth sign-in (next defaults to /reset-password only for password flows)
+      // Detect OAuth flows by checking if 'next' param is absent (we pass it explicitly for password resets)
+      const isOAuthFlow = !searchParams.get("next");
+      if (isOAuthFlow) {
+        // Check if profile exists; if not, create a minimal one for new Google users
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          const { data: profile } = await supabase
+            .from("profiles")
+            .select("id")
+            .eq("id", user.id)
+            .maybeSingle();
+
+          if (!profile) {
+            const agentCode =
+              "AG-" + Math.random().toString(36).substring(2, 8).toUpperCase();
+            await supabase.from("profiles").insert({
+              id: user.id,
+              display_name:
+                user.user_metadata?.full_name ||
+                user.email?.split("@")[0] ||
+                "User",
+              agent_code: agentCode,
+              account_type: "student",
+              verification_status: "unverified",
+            });
+            // New user: send to profile page to complete their info
+            return NextResponse.redirect(`${baseUrl}/profile`);
+          }
+        }
+        return NextResponse.redirect(`${baseUrl}/dashboard`);
+      }
       return NextResponse.redirect(`${baseUrl}${next}`);
     }
     console.error("Exchange code error:", error);
