@@ -1234,7 +1234,10 @@ function DeleteButton({ project, router, supabase }) {
         // Fallback: direct table delete
         const { error: delErr } = await supabase.from("projects").delete().eq("id", project.id);
         if (delErr) {
-          window.alert("Failed to delete project: " + delErr.message);
+          const msg = delErr.message?.includes("permission denied") || rpcErr.message?.includes("function") || rpcErr.code === "PGRST202"
+            ? "Database deletion procedure not installed in Supabase yet. Please run the SQL setup script in your Supabase SQL Editor (see supabase/admin-complete-setup.sql)."
+            : delErr.message;
+          window.alert("Failed to delete project: " + msg);
           setDeleting(false);
           return;
         }

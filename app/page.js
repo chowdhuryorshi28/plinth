@@ -216,7 +216,12 @@ function ProjectCard({ p, isAdmin, onDelete }) {
       if (rpcErr) {
         console.warn("admin_delete_project RPC fallback:", rpcErr.message);
         const { error: delErr } = await supabase.from("projects").delete().eq("id", p.id);
-        if (delErr) throw delErr;
+        if (delErr) {
+          if (delErr.message?.includes("permission denied") || rpcErr.message?.includes("function") || rpcErr.code === "PGRST202") {
+            throw new Error("Database deletion procedure not installed in Supabase yet. Please run the SQL setup script in your Supabase SQL Editor (see supabase/admin-complete-setup.sql).");
+          }
+          throw delErr;
+        }
       }
       onDelete?.(p.id);
     } catch (err) {
