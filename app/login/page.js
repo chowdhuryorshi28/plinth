@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "../../lib/supabase/client";
 import { PrimaryButton } from "../../components/ui";
+import { checkIsAdmin } from "../../lib/admin";
 
 export default function LoginPage() {
   const supabase = createClient();
@@ -53,22 +54,12 @@ export default function LoginPage() {
     setLoading(false);
     if (error) { setError(error.message); return; }
 
-    const { data: authData } = await supabase.auth.getUser();
-    if (authData?.user) {
-      const { data: prof } = await supabase
-        .from("profiles")
-        .select("account_type")
-        .eq("id", authData.user.id)
-        .maybeSingle();
-
-      if (prof?.account_type === "firm") {
-        router.push("/profile");
-        router.refresh();
-        return;
-      }
+    const isAdmin = await checkIsAdmin(supabase);
+    if (isAdmin) {
+      router.push("/admin");
+    } else {
+      router.push("/dashboard");
     }
-
-    router.push("/admin");
     router.refresh();
   };
 

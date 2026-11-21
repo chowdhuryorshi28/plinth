@@ -6,6 +6,7 @@ import { createClient } from "../../lib/supabase/client";
 import { PrimaryButton, SKILL_OPTIONS, makeAgentCode } from "../../components/ui";
 import { BD_DISTRICTS } from "../../lib/districts";
 import PasswordStrengthMeter, { checkPasswordStrength } from "../../components/PasswordStrengthMeter";
+import { checkIsAdmin } from "../../lib/admin";
 
 const COMPANY_TYPES = [
   "Architecture studio",
@@ -251,9 +252,10 @@ export default function SignupPage() {
       console.warn("Email notification failed:", emailErr);
     }
 
-    // Step 6: Route to destination
-    if (role === "firm") {
-      router.push("/profile");
+    // Step 6: Route to destination (admins to /admin, all other accounts to /dashboard)
+    const isAdmin = await checkIsAdmin(supabase);
+    if (isAdmin) {
+      router.push("/admin");
     } else {
       router.push("/dashboard");
     }

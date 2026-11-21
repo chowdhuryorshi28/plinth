@@ -10,6 +10,45 @@ import ShowcaseStrip from "../components/ShowcaseStrip";
 
 const SEARCH_CATEGORIES = CATEGORIES.filter((c) => c !== "All");
 
+const HERO_SLIDES = [
+  {
+    image: "/hero/1.jpeg",
+    phrase: "hire top architectural specialists.",
+  },
+  {
+    image: "/hero/2.webp",
+    phrase: "showcase your portfolio across Bangladesh.",
+  },
+  {
+    image: "/hero/3.webp",
+    phrase: "collaborate with secure escrow.",
+  },
+  {
+    image: "/hero/4.webp",
+    phrase: "connect Bangladesh’s brightest designers and firms.",
+  },
+  {
+    image: "/hero/5.webp",
+    phrase: "earn fair rates and accelerate your design career.",
+  },
+  {
+    image: "/hero/1.jpeg",
+    phrase: "vote for the month's finest design work.",
+  },
+  {
+    image: "/hero/2.webp",
+    phrase: "scale your studio on demand.",
+  },
+  {
+    image: "/hero/3.webp",
+    phrase: "turn student studio skills into real industry growth.",
+  },
+  {
+    image: "/hero/4.webp",
+    phrase: "tackle deadlines without the stress.",
+  },
+];
+
 function PinIcon() {
   return (
     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
@@ -142,6 +181,30 @@ function ProjectCard({ p, isAdmin, onDelete }) {
   const ratingText = p.owner_rating ? p.owner_rating : "New";
   const supabase = createClient();
   const [deleting, setDeleting] = useState(false);
+  const [hiding, setHiding] = useState(false);
+
+  async function handleAdminHide(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!window.confirm(`Admin: Hide post "${p.title}" from the public feed?`)) return;
+    setHiding(true);
+    try {
+      const { error: rpcErr } = await supabase.rpc("admin_set_project_hidden", {
+        p_project: p.id,
+        p_hide: true,
+        p_reason: "Hidden by admin from feed",
+      });
+      if (rpcErr) {
+        console.warn("admin_set_project_hidden RPC fallback:", rpcErr.message);
+        const { error: updErr } = await supabase.from("projects").update({ status: "hidden" }).eq("id", p.id);
+        if (updErr) throw updErr;
+      }
+      onDelete?.(p.id);
+    } catch (err) {
+      window.alert("Failed to hide post: " + (err.message || "Unknown error"));
+      setHiding(false);
+    }
+  }
 
   async function handleAdminDelete(e) {
     e.preventDefault();
@@ -165,19 +228,34 @@ function ProjectCard({ p, isAdmin, onDelete }) {
   return (
     <div className="relative tick card-lift bg-surface border border-line rounded-[14px] overflow-hidden flex flex-col w-full h-[420px] shadow-sm hover:border-accent/40 transition-colors group">
       {isAdmin && (
-        <button
-          type="button"
-          onClick={handleAdminDelete}
-          disabled={deleting}
-          title="Delete post (Admin)"
-          className="absolute top-2.5 right-2.5 z-20 h-7 px-2 rounded-full bg-red-600/90 hover:bg-red-600 text-white text-[11px] font-semibold flex items-center gap-1 shadow-lg transition-all hover:scale-105 disabled:opacity-50"
-        >
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="3 6 5 6 21 6"></polyline>
-            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-          </svg>
-          <span>{deleting ? "…" : "Delete"}</span>
-        </button>
+        <div className="absolute top-2.5 right-2.5 z-20 flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleAdminHide}
+            disabled={hiding || deleting}
+            title="Hide post from public feed (Admin)"
+            className="h-7 px-2.5 rounded-full bg-[#181818]/90 hover:bg-black text-amber-300 border border-amber-400/30 text-[11px] font-semibold flex items-center gap-1 shadow-lg transition-all hover:scale-105 disabled:opacity-50 backdrop-blur"
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+              <line x1="1" y1="1" x2="23" y2="23"></line>
+            </svg>
+            <span>{hiding ? "…" : "Hide"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleAdminDelete}
+            disabled={deleting || hiding}
+            title="Permanently delete post (Admin)"
+            className="h-7 px-2.5 rounded-full bg-red-600/90 hover:bg-red-600 text-white text-[11px] font-semibold flex items-center gap-1 shadow-lg transition-all hover:scale-105 disabled:opacity-50"
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+            </svg>
+            <span>{deleting ? "…" : "Delete"}</span>
+          </button>
+        </div>
       )}
 
       <CardCover p={p} />
@@ -248,8 +326,17 @@ export default function FeedPage() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [cat, setCat] = useState("All");
   const [query, setQuery] = useState("");
+  const [heroIndex, setHeroIndex] = useState(0);
   const [howItWorksVisible, setHowItWorksVisible] = useState(false);
   const howItWorksRef = useRef(null);
+
+  // Synchronized hero rotation (every 5 seconds)
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setHeroIndex((prev) => (prev + 1) % HERO_SLIDES.length);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     checkIsAdmin(supabase).then((ok) => setIsAdmin(ok));
@@ -370,14 +457,18 @@ export default function FeedPage() {
 
   return (
     <div className="w-full overflow-x-hidden">
-      {/* Full-width Hero Section: stretches edge-to-edge from left to right */}
-      <section className="relative w-full border-b border-line overflow-hidden sheet">
+      {/* Full-width Hero Section: keeps same cinematic dark styling in day & night mode */}
+      <section className="relative w-full border-b border-line overflow-hidden sheet bg-[#181818] text-white">
         <div className="bg-slides">
-          <div className="bg-slide"></div>
-          <div className="bg-slide"></div>
-          <div className="bg-slide"></div>
-          <div className="bg-slide"></div>
-          <div className="bg-slide"></div>
+          {HERO_SLIDES.map((slide, i) => (
+            <div
+              key={slide.phrase}
+              className={`hero-bg-slide absolute inset-0 bg-cover bg-center transition-opacity duration-1000 ease-in-out ${
+                i === heroIndex ? "opacity-100 is-active" : "opacity-0 pointer-events-none"
+              }`}
+              style={{ backgroundImage: `url('${slide.image}')` }}
+            />
+          ))}
         </div>
 
         <div className="crop-tl"></div>
@@ -385,18 +476,41 @@ export default function FeedPage() {
 
         <div className="relative z-10 max-w-7xl mx-auto px-5 md:px-8 py-16 md:py-24">
           <div className="max-w-2xl">
-            <span className="inline-flex items-center gap-2 font-mono text-[12px] text-accent border border-accent/30 bg-accentsoft px-3 py-1 rounded-full mb-6">
-              <span className="w-1.5 h-1.5 rounded-full bg-accent" aria-hidden="true"></span> Open for new projects
+            <span className="inline-flex items-center gap-2 font-mono text-[12px] text-accent border border-accent/40 bg-accentsoft/60 px-3 py-1 rounded-full mb-6">
+              <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" aria-hidden="true"></span> Open for new projects
             </span>
-            <h1 className="font-display font-extrabold text-[36px] leading-[1.08] sm:text-[46px] md:text-[56px] md:leading-[1.05] text-ink text-balance break-words">
-              Deadlines are knocking at the door?
+            <h1 className="font-display font-extrabold text-[36px] leading-[1.08] sm:text-[46px] md:text-[56px] md:leading-[1.05] text-white text-balance break-words min-h-[96px] sm:min-h-[115px] md:min-h-[135px]">
+              <span>The platform to </span>
+              <span
+                key={heroIndex}
+                className="inline-block text-accent animate-heroText"
+              >
+                {HERO_SLIDES[heroIndex].phrase}
+              </span>
             </h1>
-            <p className="mt-5 text-[16px] md:text-[18px] text-inksoft leading-relaxed max-w-xl">
-              Find architecture students, designers and specialists ready to help with your next project.
+            <p className="mt-5 text-[15.5px] md:text-[17.5px] text-white/75 leading-relaxed max-w-xl">
+              Built exclusively for Bangladeshi architects, students, and studios. Fair rates for growing talent, complete escrow protection for clients, and zero payment disputes.
             </p>
 
+            {/* Slide indicator dots */}
+            <div className="flex items-center gap-1.5 mt-5">
+              {HERO_SLIDES.map((_, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => setHeroIndex(i)}
+                  aria-label={`Go to slide ${i + 1}`}
+                  className={`h-1.5 rounded-full transition-all duration-300 ${
+                    i === heroIndex
+                      ? "w-6 bg-accent"
+                      : "w-1.5 bg-white/30 hover:bg-white/60"
+                  }`}
+                />
+              ))}
+            </div>
+
             {/* Search Input */}
-            <div className="mt-8 max-w-xl">
+            <div className="mt-7 max-w-xl">
               <SearchSuggest
                 value={query}
                 onChange={setQuery}
@@ -474,64 +588,114 @@ export default function FeedPage() {
       {/* How It Works Section: Scroll-triggered reveal */}
       <section ref={howItWorksRef} className="max-w-7xl mx-auto px-5 md:px-8 py-14">
         <div
-          className={`transition-all duration-700 ease-out ${
+          className={`mb-8 transition-all duration-700 ease-out ${
             howItWorksVisible
               ? "opacity-100 translate-y-0"
               : "opacity-0 translate-y-6"
           }`}
         >
-          <h2 className="font-display font-bold text-[22px] text-ink mb-8">How it works</h2>
+          <span className="font-mono text-[11.5px] uppercase tracking-wider text-accent font-semibold block mb-1.5">
+            The Platform Workflow
+          </span>
+          <h2 className="font-display font-bold text-[24px] sm:text-[28px] text-ink">
+            How it works
+          </h2>
+          <p className="mt-2 text-[14px] sm:text-[15px] text-inksoft max-w-2xl leading-relaxed">
+            From project brief to instant wallet payout &mdash; built exclusively for Bangladeshi architecture studios, architects, and student designers.
+          </p>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          {/* Step 01 */}
           <div
-            className={`border border-line rounded-[14px] bg-surface p-7 shadow-sm hover:border-accent/40 transition-all duration-700 ease-out ${
+            className={`border border-line rounded-[14px] bg-surface p-6 shadow-sm hover:border-accent/40 transition-all duration-700 ease-out flex flex-col justify-between ${
               howItWorksVisible
                 ? "opacity-100 translate-y-0"
                 : "opacity-0 translate-y-8"
             }`}
             style={{ transitionDelay: howItWorksVisible ? "100ms" : "0ms" }}
           >
-            <div className="w-8 h-8 rounded-full bg-paperdim border border-line flex items-center justify-center font-mono text-[12px] font-bold text-accent mb-4">
-              01
+            <div>
+              <div className="w-8 h-8 rounded-full bg-paperdim border border-line flex items-center justify-center font-mono text-[12px] font-bold text-accent mb-4">
+                01
+              </div>
+              <h3 className="font-display font-semibold text-[16px] text-ink mb-2">Post or Discover</h3>
+              <p className="text-[13.5px] text-inksoft leading-relaxed">
+                Clients post design requirements with budget and deadline, or browse verified Bangladeshi architects, studios, and showcase portfolios.
+              </p>
             </div>
-            <h3 className="font-display font-semibold text-[16px] text-ink mb-2">Describe the work</h3>
-            <p className="text-[13.5px] text-inksoft leading-relaxed">
-              Title, deadline, budget, and reference files. Takes about two minutes.
-            </p>
+            <div className="mt-5 pt-3 border-t border-line/60">
+              <span className="font-mono text-[11px] text-accent/90">Verified Network</span>
+            </div>
           </div>
 
+          {/* Step 02 */}
           <div
-            className={`border border-line rounded-[14px] bg-surface p-7 shadow-sm hover:border-accent/40 transition-all duration-700 ease-out ${
+            className={`border border-line rounded-[14px] bg-surface p-6 shadow-sm hover:border-accent/40 transition-all duration-700 ease-out flex flex-col justify-between ${
               howItWorksVisible
                 ? "opacity-100 translate-y-0"
                 : "opacity-0 translate-y-8"
             }`}
-            style={{ transitionDelay: howItWorksVisible ? "250ms" : "0ms" }}
+            style={{ transitionDelay: howItWorksVisible ? "200ms" : "0ms" }}
           >
-            <div className="w-8 h-8 rounded-full bg-paperdim border border-line flex items-center justify-center font-mono text-[12px] font-bold text-accent mb-4">
-              02
+            <div>
+              <div className="w-8 h-8 rounded-full bg-paperdim border border-line flex items-center justify-center font-mono text-[12px] font-bold text-accent mb-4">
+                02
+              </div>
+              <h3 className="font-display font-semibold text-[16px] text-ink mb-2">Direct Chat & Offers</h3>
+              <p className="text-[13.5px] text-inksoft leading-relaxed">
+                Connect directly in chat, share CAD / Rhino / Revit files, align on revisions, and submit or accept custom milestone proposals.
+              </p>
             </div>
-            <h3 className="font-display font-semibold text-[16px] text-ink mb-2">Hear from agents</h3>
-            <p className="text-[13.5px] text-inksoft leading-relaxed">
-              Students message you directly with questions or an offer &mdash; you pick who fits.
-            </p>
+            <div className="mt-5 pt-3 border-t border-line/60">
+              <span className="font-mono text-[11px] text-accent/90">Direct Collaboration</span>
+            </div>
           </div>
 
+          {/* Step 03 */}
           <div
-            className={`border border-line rounded-[14px] bg-surface p-7 shadow-sm hover:border-accent/40 transition-all duration-700 ease-out ${
+            className={`border border-line rounded-[14px] bg-surface p-6 shadow-sm hover:border-accent/40 transition-all duration-700 ease-out flex flex-col justify-between ${
+              howItWorksVisible
+                ? "opacity-100 translate-y-0"
+                : "opacity-0 translate-y-8"
+            }`}
+            style={{ transitionDelay: howItWorksVisible ? "300ms" : "0ms" }}
+          >
+            <div>
+              <div className="w-8 h-8 rounded-full bg-paperdim border border-line flex items-center justify-center font-mono text-[12px] font-bold text-accent mb-4">
+                03
+              </div>
+              <h3 className="font-display font-semibold text-[16px] text-ink mb-2">Fund Secure Escrow</h3>
+              <p className="text-[13.5px] text-inksoft leading-relaxed">
+                Clients deposit funds into complete escrow protection before work begins. Money stays safe while creators work with 100% confidence.
+              </p>
+            </div>
+            <div className="mt-5 pt-3 border-t border-line/60">
+              <span className="font-mono text-[11px] text-accent/90">100% Escrow Protection</span>
+            </div>
+          </div>
+
+          {/* Step 04 */}
+          <div
+            className={`border border-line rounded-[14px] bg-surface p-6 shadow-sm hover:border-accent/40 transition-all duration-700 ease-out flex flex-col justify-between ${
               howItWorksVisible
                 ? "opacity-100 translate-y-0"
                 : "opacity-0 translate-y-8"
             }`}
             style={{ transitionDelay: howItWorksVisible ? "400ms" : "0ms" }}
           >
-            <div className="w-8 h-8 rounded-full bg-paperdim border border-line flex items-center justify-center font-mono text-[12px] font-bold text-accent mb-4">
-              03
+            <div>
+              <div className="w-8 h-8 rounded-full bg-paperdim border border-line flex items-center justify-center font-mono text-[12px] font-bold text-accent mb-4">
+                04
+              </div>
+              <h3 className="font-display font-semibold text-[16px] text-ink mb-2">Approve & Instant Payout</h3>
+              <p className="text-[13.5px] text-inksoft leading-relaxed">
+                Review final renders, drawings, or models. Once approved, escrow funds release instantly to the talent&apos;s wallet with zero payment disputes.
+              </p>
             </div>
-            <h3 className="font-display font-semibold text-[16px] text-ink mb-2">Accept and pay</h3>
-            <p className="text-[13.5px] text-inksoft leading-relaxed">
-              Confirm a price in chat, and mark it complete once the work&apos;s done.
-            </p>
+            <div className="mt-5 pt-3 border-t border-line/60">
+              <span className="font-mono text-[11px] text-accent/90">Zero Disputes Payout</span>
+            </div>
           </div>
         </div>
       </section>

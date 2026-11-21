@@ -25,8 +25,9 @@ export default function AdminUsersPage() {
   const [error, setError] = useState("");
   const [openId, setOpenId] = useState(null);
   const [details, setDetails] = useState({});
-  const [action, setAction] = useState(null); // { id, kind: "suspend" | "restore" }
+  const [action, setAction] = useState(null); // { id, kind: "suspend" | "restore" | "delete", name, email, code }
   const [reason, setReason] = useState("");
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function search(q) {
@@ -81,8 +82,30 @@ export default function AdminUsersPage() {
   async function confirmAction() {
     if (!action || busy) return;
     if (action.kind === "suspend" && reason.trim().length < 10) return;
+    if (action.kind === "delete" && deleteConfirmText.trim().toUpperCase() !== "DELETE") return;
+
     setBusy(true);
     setError("");
+
+    if (action.kind === "delete") {
+      try {
+        const { error: rpcError } = await supabase.rpc("admin_delete_user", { p_user_id: action.id });
+        if (rpcError) {
+          console.warn("admin_delete_user RPC fallback:", rpcError);
+          const { error: delErr } = await supabase.from("profiles").delete().eq("id", action.id);
+          if (delErr) throw delErr;
+        }
+        setRows((prev) => prev.filter((u) => u.person_id !== action.id));
+        setAction(null);
+        setDeleteConfirmText("");
+      } catch (err) {
+        setError("Failed to delete user account: " + (err.message || "Unknown error"));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     const { error: rpcError } =
       action.kind === "suspend"
         ? await supabase.rpc("admin_suspend_user", { p_user: action.id, p_reason: reason.trim() })
@@ -108,7 +131,7 @@ export default function AdminUsersPage() {
     <div className="max-w-4xl mx-auto px-5 md:px-8 py-8">
       <h1 className="font-display font-extrabold text-[24px] text-ink mb-1">Users</h1>
       <p className="text-[13.5px] text-inksoft mb-6">
-        Search by name, email or agent code. Suspending someone stops them from posting, offering, messaging and paying, and hides their open projects.
+        Search by name, email or agent code. Admins can manage accounts, suspend/restore access, or permanently delete accounts and their data.
       </p>
 
       <form onSubmit={(e) => { e.preventDefault(); search(query); }} className="flex gap-2 mb-6">
@@ -178,17 +201,30 @@ export default function AdminUsersPage() {
                     {openId === r.person_id ? "Hide details" : "Show details"}
                   </button>
                   {!picking && (
-                    suspended ? (
-                      <button type="button" onClick={() => { setAction({ id: r.person_id, kind: "restore" }); setReason(""); setError(""); }}
-                        className="btn-press border border-line text-ink text-[12.5px] px-3 py-1.5 rounded-[4px]">
-                        Restore account
+                    <div className="flex items-center gap-2">
+                      {suspended ? (
+                        <button type="button" onClick={() => { setAction({ id: r.person_id, kind: "restore" }); setReason(""); setError(""); }}
+                          className="btn-press border border-line text-ink text-[12.5px] px-3 py-1.5 rounded-[4px]">
+                          Restore account
+                        </button>
+                      ) : (
+                        <button type="button" onClick={() => { setAction({ id: r.person_id, kind: "suspend" }); setReason(""); setError(""); }}
+                          className="btn-press bg-amber-600/90 text-white hover:bg-amber-600 text-[12.5px] font-medium px-3 py-1.5 rounded-[4px]">
+                          Suspend account
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAction({ id: r.person_id, kind: "delete", name: r.display_name, email: r.email, code: r.agent_code });
+                          setDeleteConfirmText("");
+                          setError("");
+                        }}
+                        className="btn-press border border-red-500/40 text-red-500 hover:bg-red-600 hover:text-white hover:border-red-600 text-[12.5px] font-medium px-3 py-1.5 rounded-[4px] transition-colors"
+                      >
+                        Delete account
                       </button>
-                    ) : (
-                      <button type="button" onClick={() => { setAction({ id: r.person_id, kind: "suspend" }); setReason(""); setError(""); }}
-                        className="btn-press bg-red-600 text-white hover:bg-red-700 text-[12.5px] font-medium px-3 py-1.5 rounded-[4px]">
-                        Suspend account
-                      </button>
-                    )
+                    </div>
                   )}
                 </div>
 
@@ -256,9 +292,33 @@ export default function AdminUsersPage() {
                 {picking && (
                   <div className="mt-4 border border-line rounded-[4px] p-4 bg-paperdim/50 space-y-3">
                     <div className="text-[13.5px] text-ink font-medium">
-                      {action.kind === "suspend" ? "Suspend this account?" : "Restore this account?"}
+                      {action.kind === "delete"
+                        ? "Permanently delete this account?"
+                        : action.kind === "suspend"
+                        ? "Suspend this account?"
+                        : "Restore this account?"}
                     </div>
-                    {action.kind === "suspend" ? (
+
+                    {action.kind === "delete" ? (
+                      <>
+                        <p className="text-[12.5px] text-red-400 leading-relaxed">
+                          This will permanently delete the profile, all posted projects, offers, deals, files, and Supabase auth access for <strong className="text-ink">{action.name || "this user"}</strong> ({action.email || action.code || "no email"}). This action <strong>cannot be undone</strong>.
+                        </p>
+                        <div>
+                          <label htmlFor={"del-" + r.person_id} className="text-[12px] text-inksoft block mb-1">
+                            Type <span className="font-mono font-bold text-red-500">DELETE</span> to confirm:
+                          </label>
+                          <input
+                            id={"del-" + r.person_id}
+                            type="text"
+                            value={deleteConfirmText}
+                            onChange={(e) => setDeleteConfirmText(e.target.value)}
+                            placeholder="DELETE"
+                            className="w-full h-9 px-3 rounded-[4px] border border-red-500/40 text-[13px] text-ink bg-paper font-mono focus:outline-none focus:border-red-500"
+                          />
+                        </div>
+                      </>
+                    ) : action.kind === "suspend" ? (
                       <>
                         <p className="text-[12.5px] text-inksoft">
                           They can&apos;t post, offer, message or pay, and their open projects are hidden. They are told the reason below.
@@ -273,15 +333,33 @@ export default function AdminUsersPage() {
                     ) : (
                       <p className="text-[12.5px] text-inksoft">Their projects that were hidden by the suspension come back, and they are notified.</p>
                     )}
+
                     <div className="flex gap-2">
-                      <button type="button" onClick={confirmAction}
-                        disabled={busy || (action.kind === "suspend" && reason.trim().length < 10)}
-                        className={`btn-press text-[13px] font-medium px-4 py-2 rounded-[4px] disabled:opacity-40 ${action.kind === "suspend" ? "bg-red-600 text-white hover:bg-red-700" : "bg-ink text-paper hover:bg-accent"}`}>
-                        {busy ? "Saving\u2026" : "Confirm"}
+                      <button
+                        type="button"
+                        onClick={confirmAction}
+                        disabled={
+                          busy ||
+                          (action.kind === "suspend" && reason.trim().length < 10) ||
+                          (action.kind === "delete" && deleteConfirmText.trim().toUpperCase() !== "DELETE")
+                        }
+                        className={`btn-press text-[13px] font-medium px-4 py-2 rounded-[4px] disabled:opacity-40 ${
+                          action.kind === "delete"
+                            ? "bg-red-600 hover:bg-red-700 text-white font-bold"
+                            : action.kind === "suspend"
+                            ? "bg-red-600 text-white hover:bg-red-700"
+                            : "bg-ink text-paper hover:bg-accent"
+                        }`}
+                      >
+                        {busy ? "Processing\u2026" : action.kind === "delete" ? "Permanently Delete" : "Confirm"}
                       </button>
-                      <button type="button" disabled={busy} onClick={() => { setAction(null); setReason(""); }}
-                        className="btn-press border border-line text-ink text-[13px] px-4 py-2 rounded-[4px]">
-                        Back
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => { setAction(null); setReason(""); setDeleteConfirmText(""); }}
+                        className="btn-press border border-line text-ink text-[13px] px-4 py-2 rounded-[4px]"
+                      >
+                        Cancel
                       </button>
                     </div>
                   </div>

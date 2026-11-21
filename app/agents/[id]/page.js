@@ -17,6 +17,7 @@ import SkillScores from "../../../components/SkillScores";
 import { getPages, storageUrl } from "../../../lib/portfolio";
 import { EducationList } from "../../../components/EducationManager";
 import { Icon, btnPrimary, btnGhost } from "../../../components/ProfileIcons";
+import { checkIsAdmin } from "../../../lib/admin";
 
 export default function AgentPublicProfilePage() {
   const { id } = useParams();
@@ -35,8 +36,11 @@ export default function AgentPublicProfilePage() {
   const [currentUserProfile, setCurrentUserProfile] = useState(null);
   const [settings, setSettings] = useState(null);
   const [myVotes, setMyVotes] = useState({});
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [adminDeleting, setAdminDeleting] = useState(false);
 
   useEffect(() => {
+    checkIsAdmin(supabase).then((ok) => setIsAdmin(ok));
     supabase.auth.getUser().then(({ data }) => {
       const u = data?.user || null;
       setUser(u);
@@ -131,6 +135,24 @@ export default function AgentPublicProfilePage() {
     router.push(`/messages/${threadId}`);
   }
 
+  async function handleAdminDeleteAccount() {
+    if (!window.confirm(`Admin: Permanently delete account for "${displayName}" (${agent.email || agent.agent_code || "no email"})? This will delete all their projects, proposals, reviews, and authentication. Cannot be undone.`)) return;
+    setAdminDeleting(true);
+    try {
+      const { error: rpcErr } = await supabase.rpc("admin_delete_user", { p_user_id: id });
+      if (rpcErr) {
+        console.warn("admin_delete_user RPC fallback:", rpcErr);
+        const { error: delErr } = await supabase.from("profiles").delete().eq("id", id);
+        if (delErr) throw delErr;
+      }
+      window.alert("Account permanently deleted.");
+      router.push("/admin/users");
+    } catch (err) {
+      window.alert("Failed to delete account: " + (err.message || "Unknown error"));
+      setAdminDeleting(false);
+    }
+  }
+
   if (agent === undefined) return <div className="max-w-4xl mx-auto px-5 py-16 text-inksoft">Loading…</div>;
   if (agent === null) return <div className="max-w-4xl mx-auto px-5 py-16 text-inksoft">Agent not found.</div>;
 
@@ -154,6 +176,30 @@ export default function AgentPublicProfilePage() {
         </svg>
         Back to agents
       </button>
+
+      {/* Admin Moderation Bar */}
+      {isAdmin && !isSelf && (
+        <div className="border border-red-500/30 bg-red-950/20 rounded-[12px] p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+          <div className="flex items-center gap-2">
+            <span className="text-[12px] font-bold text-red-400 uppercase tracking-wider flex items-center gap-1.5">
+              <span>🛡️ Admin Moderation</span>
+            </span>
+            <span className="text-[12.5px] text-inksoft">
+              Managing account for <strong className="text-ink">{displayName}</strong>
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleAdminDeleteAccount}
+              disabled={adminDeleting}
+              className="btn-press bg-red-600 hover:bg-red-700 text-white text-[12px] font-semibold px-3.5 py-1.5 rounded-[6px] transition-colors shadow-sm disabled:opacity-50"
+            >
+              {adminDeleting ? "Deleting…" : "Delete Account (Admin)"}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ── Hero Card ── */}
       <section className="border border-line rounded-[14px] bg-surface p-6 md:p-8 space-y-6">

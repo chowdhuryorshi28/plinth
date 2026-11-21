@@ -1173,6 +1173,8 @@ function DeleteButton({ project, router, supabase }) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [isHidden, setIsHidden] = useState(project.status === "hidden");
+  const [hiding, setHiding] = useState(false);
 
   useEffect(() => {
     supabase.auth.getUser().then(async ({ data }) => {
@@ -1187,6 +1189,37 @@ function DeleteButton({ project, router, supabase }) {
 
   const isOwner = user && user.id === project.owner_id;
   if (!user || (!isOwner && !isAdmin)) return null;
+
+  async function handleToggleHide() {
+    const nextHidden = !isHidden;
+    const confirmMsg = nextHidden
+      ? `Admin: Hide post "${project.title}" from public feed?`
+      : `Admin: Restore and unhide post "${project.title}" to public feed?`;
+    if (!window.confirm(confirmMsg)) return;
+    setHiding(true);
+    try {
+      const { error: rpcErr } = await supabase.rpc("admin_set_project_hidden", {
+        p_project: project.id,
+        p_hide: nextHidden,
+        p_reason: nextHidden ? "Hidden by admin from project page" : "",
+      });
+      if (rpcErr) {
+        console.warn("admin_set_project_hidden RPC fallback:", rpcErr.message);
+        const { error: updErr } = await supabase
+          .from("projects")
+          .update({ status: nextHidden ? "hidden" : "open" })
+          .eq("id", project.id);
+        if (updErr) throw updErr;
+      }
+      setIsHidden(nextHidden);
+      project.status = nextHidden ? "hidden" : "open";
+      window.alert(nextHidden ? "Post is now hidden from the public feed." : "Post has been restored and is now visible.");
+    } catch (err) {
+      window.alert("Failed to update post visibility: " + (err.message || "Unknown error"));
+    } finally {
+      setHiding(false);
+    }
+  }
 
   async function handleDelete() {
     setDeleting(true);
@@ -1258,26 +1291,55 @@ function DeleteButton({ project, router, supabase }) {
   }
 
   return (
-    <button
-      onClick={() => setConfirming(true)}
-      className={`w-full text-[12.5px] transition-colors text-center ${
-        isAdmin && !isOwner
-          ? "py-2 px-3 rounded-[8px] border border-red-500/30 bg-red-950/20 text-red-400 hover:bg-red-900/30 hover:border-red-500 font-medium flex items-center justify-center gap-1.5"
-          : "text-inksoft hover:text-red-400 underline"
-      }`}
-    >
-      {isAdmin && !isOwner ? (
-        <>
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="3 6 5 6 21 6"></polyline>
-            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-          </svg>
-          <span>Delete this post (Admin)</span>
-        </>
-      ) : (
-        "Delete this project"
+    <div className="space-y-2">
+      {isAdmin && (
+        <div className="p-3 rounded-[10px] border border-amber-500/30 bg-amber-500/10 space-y-2">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-amber-500">
+            <span>🛡️ Admin Moderation</span>
+            <span className={`px-1.5 py-0.5 rounded text-[10px] ${isHidden ? "bg-amber-500/20 text-amber-400 border border-amber-500/40" : "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"}`}>
+              {isHidden ? "Hidden from feed" : "Visible in feed"}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleToggleHide}
+            disabled={hiding}
+            className={`w-full py-2 px-3 rounded-[8px] border text-[12.5px] font-medium flex items-center justify-center gap-1.5 transition-colors ${
+              isHidden
+                ? "border-emerald-500/40 bg-emerald-950/20 text-emerald-400 hover:bg-emerald-900/30"
+                : "border-amber-500/40 bg-amber-950/20 text-amber-300 hover:bg-amber-900/30"
+            }`}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+              <line x1="1" y1="1" x2="23" y2="23"></line>
+            </svg>
+            <span>{hiding ? "Updating…" : isHidden ? "Unhide / Restore Post (Admin)" : "Hide this Post (Admin)"}</span>
+          </button>
+        </div>
       )}
-    </button>
+
+      <button
+        onClick={() => setConfirming(true)}
+        className={`w-full text-[12.5px] transition-colors text-center ${
+          isAdmin && !isOwner
+            ? "py-2 px-3 rounded-[8px] border border-red-500/30 bg-red-950/20 text-red-400 hover:bg-red-900/30 hover:border-red-500 font-medium flex items-center justify-center gap-1.5"
+            : "text-inksoft hover:text-red-400 underline"
+        }`}
+      >
+        {isAdmin && !isOwner ? (
+          <>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+            </svg>
+            <span>Delete this post (Admin)</span>
+          </>
+        ) : (
+          "Delete this project"
+        )}
+      </button>
+    </div>
   );
 }
 

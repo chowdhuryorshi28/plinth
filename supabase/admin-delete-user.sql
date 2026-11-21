@@ -1,0 +1,125 @@
+-- ============================================================
+-- Feature: Admins Can Delete Any User Account
+-- Run this in your Supabase SQL Editor
+-- ============================================================
+
+CREATE OR REPLACE FUNCTION admin_delete_user(p_user_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+  v_caller_id uuid;
+  v_is_admin boolean;
+BEGIN
+  v_caller_id := auth.uid();
+  IF v_caller_id IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated';
+  END IF;
+
+  -- Verify admin status
+  v_is_admin := is_admin();
+  IF NOT coalesce(v_is_admin, false) THEN
+    RAISE EXCEPTION 'Unauthorized: only admins can delete user accounts';
+  END IF;
+
+  -- Safety check: Admin cannot delete themselves
+  IF v_caller_id = p_user_id THEN
+    RAISE EXCEPTION 'Cannot delete your own admin account';
+  END IF;
+
+  -- 1. Portfolio votes & showcase items
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'portfolio_votes') THEN
+    DELETE FROM portfolio_votes WHERE voter_id = p_user_id;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'portfolio_pages') THEN
+    DELETE FROM portfolio_pages WHERE item_id IN (
+      SELECT id FROM portfolio_items WHERE profile_id = p_user_id
+    );
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'portfolio_items') THEN
+    DELETE FROM portfolio_items WHERE profile_id = p_user_id;
+  END IF;
+
+  -- 2. Ratings / reviews
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'ratings') THEN
+    DELETE FROM ratings WHERE rater_id = p_user_id OR ratee_id = p_user_id;
+  END IF;
+
+  -- 3. Projects & project files owned by this user
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'projects') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'project_files') THEN
+      DELETE FROM project_files WHERE project_id IN (SELECT id FROM projects WHERE owner_id = p_user_id);
+    END IF;
+    -- Also unlink any threads pointing to these projects
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'threads') THEN
+      UPDATE threads SET project_id = NULL WHERE project_id IN (SELECT id FROM projects WHERE owner_id = p_user_id);
+    END IF;
+    DELETE FROM projects WHERE owner_id = p_user_id;
+  END IF;
+
+  -- 4. Deals and offers
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'payments') THEN
+    DELETE FROM payments WHERE payer_id = p_user_id OR payee_id = p_user_id;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'offers') THEN
+    DELETE FROM offers WHERE sender_id = p_user_id OR recipient_id = p_user_id;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'deals') THEN
+    DELETE FROM deals WHERE client_id = p_user_id OR agent_id = p_user_id;
+  END IF;
+
+  -- 5. Chat messages & threads
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'messages') THEN
+    DELETE FROM messages WHERE sender_id = p_user_id;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'threads') THEN
+    DELETE FROM threads WHERE client_id = p_user_id OR agent_id = p_user_id;
+  END IF;
+
+  -- 6. Withdrawals & disputes
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'withdrawals') THEN
+    DELETE FROM withdrawals WHERE user_id = p_user_id;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'disputes') THEN
+    DELETE FROM disputes WHERE raised_by = p_user_id;
+  END IF;
+
+  -- 7. Helpline feedback / tickets
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'helpline_feedback') THEN
+    DELETE FROM helpline_feedback WHERE user_id = p_user_id;
+  END IF;
+
+  -- 8. Verifications
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'profile_verifications') THEN
+    DELETE FROM profile_verifications WHERE user_id = p_user_id;
+  END IF;
+
+  -- 9. Firms
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'firms') THEN
+    DELETE FROM firms WHERE profile_id = p_user_id;
+  END IF;
+
+  -- 10. Notifications
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'notifications') THEN
+    DELETE FROM notifications WHERE user_id = p_user_id;
+  END IF;
+
+  -- 11. Delete Profile row
+  DELETE FROM profiles WHERE id = p_user_id;
+
+  -- 12. Delete Auth User row (from auth.users)
+  DELETE FROM auth.users WHERE id = p_user_id;
+
+  RETURN true;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION admin_delete_user(uuid) TO authenticated;
