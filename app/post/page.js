@@ -101,10 +101,16 @@ export default function PostProjectPage() {
       if (u) {
         supabase
           .from("profiles")
-          .select("verification_status, verification_rejection_reason")
+          .select("verification_status, verification_rejection_reason, account_type")
           .eq("id", u.id)
           .single()
-          .then(({ data: p }) => setProfile(p || null));
+          .then(({ data: p }) => {
+            if (p?.account_type === "pending_onboarding") {
+              router.push("/onboarding");
+              return;
+            }
+            setProfile(p || null);
+          });
 
         supabase
           .from("projects")

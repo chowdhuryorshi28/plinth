@@ -91,6 +91,10 @@ export default function ProfilePage() {
       .single()
       .then(async ({ data }) => {
         if (!data) return;
+        if (data.account_type === "pending_onboarding") {
+          router.push("/onboarding");
+          return;
+        }
         setProfile(data);
         setDraftSkills(data?.skills || []);
         setDraftBio(data?.bio || "");

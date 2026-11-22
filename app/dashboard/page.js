@@ -58,7 +58,13 @@ export default function DashboardPage() {
       .select("*")
       .eq("id", user.id)
       .single()
-      .then(({ data }) => setProfile(data));
+      .then(({ data }) => {
+        if (data?.account_type === "pending_onboarding") {
+          router.push("/onboarding");
+          return;
+        }
+        setProfile(data);
+      });
     supabase
       .from("projects")
       .select("*")
