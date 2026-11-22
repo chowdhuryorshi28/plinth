@@ -5,9 +5,20 @@
 // look of the app (colors, spacing) from one place.
 
 export const SKILL_OPTIONS = [
-  "SketchUp", "AutoCAD", "Rhino", "Revit", "D5 Render",
-  "Lumion", "V-Ray", "Photoshop", "Illustrator", "InDesign",
-  "QGIS", "Model Making",
+  // CAD & Modeling
+  "AutoCAD", "Rhino", "SketchUp", "Revit", "ArchiCAD", "Vectorworks", "Civil 3D",
+  // Rendering
+  "Lumion", "D5 Render", "V-Ray", "Enscape", "Twinmotion", "Corona Renderer", "KeyShot",
+  // 2D / Graphics
+  "Photoshop", "Illustrator", "InDesign", "Procreate", "CorelDRAW",
+  // 3D / Fabrication
+  "3ds Max", "Blender", "Grasshopper", "Dynamo", "3D Printing", "Laser Cutting",
+  // Analysis & GIS
+  "QGIS", "ArcGIS", "Ladybug Tools", "EnergyPlus",
+  // Physical
+  "Model Making", "Hand Drafting",
+  // Other
+  "Other",
 ];
 
 export const CATEGORIES = [

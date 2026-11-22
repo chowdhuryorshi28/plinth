@@ -426,7 +426,8 @@ export default function FeedPage() {
           const prof = p.profiles || {};
           const isFirm = prof.account_type === "firm" || !!ownerFirm;
           const isClient = prof.account_type === "client" && !ownerFirm;
-          const roleLabel = isFirm ? "Firm" : isClient ? "Client" : "Architect";
+          const isStudent = prof.account_type === "student" && !isFirm;
+          const roleLabel = isFirm ? "Firm" : isClient ? "Client" : isStudent ? "Student" : "Architect";
           const rating = prof.rating_count ? (prof.rating_sum / prof.rating_count).toFixed(1) : null;
           const displayName = (isFirm && ownerFirm?.company_name) ? ownerFirm.company_name : (prof.display_name || "Agent");
 
