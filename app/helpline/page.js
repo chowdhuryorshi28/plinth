@@ -34,7 +34,7 @@ const FAQS = [
   },
   {
     q: "How long do withdrawals take?",
-    a: "Withdrawal requests to bKash, Nagad, or Bangladeshi bank accounts are reviewed and processed within 24 hours.",
+    a: "Withdrawal requests to your verified bKash number are reviewed and processed within 24 hours.",
   },
   {
     q: "How can I contact Plinth administration directly?",

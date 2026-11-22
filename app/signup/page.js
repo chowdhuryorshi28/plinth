@@ -227,10 +227,17 @@ export default function SignupPage() {
 
   const signInWithGoogle = async () => {
     setError("");
-    await supabase.auth.signInWithOAuth({
+    const { error: oauthError } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: { redirectTo: `${window.location.origin}/auth/callback` },
     });
+    if (oauthError) {
+      if (oauthError.message?.toLowerCase().includes("not enabled") || oauthError.message?.toLowerCase().includes("provider")) {
+        setError("Google Sign-In is not enabled in your Supabase project settings yet. Please sign up with email below or enable Google Provider in the Supabase Dashboard.");
+      } else {
+        setError(oauthError.message || "Failed to initialize Google Sign-In.");
+      }
+    }
   };
 
   function getTotalSteps() {
@@ -356,10 +363,16 @@ export default function SignupPage() {
       <button
         type="button"
         onClick={signInWithGoogle}
-        className="w-full h-11 flex items-center justify-center gap-3 rounded-[4px] border border-line bg-paper hover:bg-paperdim text-[14px] font-medium text-ink transition-colors mb-4 shadow-sm"
+        className="w-full h-11 flex items-center justify-center gap-3 rounded-[4px] border border-line bg-paper hover:bg-paperdim text-[14px] font-medium text-ink transition-colors mb-2 shadow-sm"
       >
         <GoogleIcon /> Continue with Google
       </button>
+
+      {error && (
+        <div className="mb-4 p-3 rounded-[6px] bg-red-500/10 border border-red-500/25 text-red-500 text-[12.5px] leading-relaxed">
+          {error}
+        </div>
+      )}
 
       <div className="flex items-center gap-3 mb-5">
         <div className="flex-1 h-px bg-line" />
@@ -392,7 +405,7 @@ export default function SignupPage() {
                 </div>
                 <div>
                   <div className="text-[11.5px] font-bold text-ink leading-tight">Instant Wallet</div>
-                  <div className="text-[10px] text-inksoft leading-tight">bKash, Nagad &amp; Bank payouts</div>
+                  <div className="text-[10px] text-inksoft leading-tight">Direct bKash wallet payouts</div>
                 </div>
               </div>
               <div className="flex items-center gap-2">

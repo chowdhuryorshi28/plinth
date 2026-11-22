@@ -24,12 +24,19 @@ export default function LoginPage() {
 
   const signInWithGoogle = async () => {
     setError("");
-    await supabase.auth.signInWithOAuth({
+    const { error: oauthError } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
         redirectTo: `${window.location.origin}/auth/callback`,
       },
     });
+    if (oauthError) {
+      if (oauthError.message?.toLowerCase().includes("not enabled") || oauthError.message?.toLowerCase().includes("provider")) {
+        setError("Google Sign-In is not enabled in your Supabase project settings yet. Please sign in with email below or enable Google Provider in the Supabase Dashboard.");
+      } else {
+        setError(oauthError.message || "Failed to initialize Google Sign-In.");
+      }
+    }
   };
 
   const submit = async (e) => {

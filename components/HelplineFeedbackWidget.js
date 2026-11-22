@@ -34,7 +34,7 @@ const FAQS = [
   },
   {
     q: "How do I withdraw my earnings?",
-    a: "Go to your Earnings page to request a withdrawal to bKash, Nagad, or Bank transfer. Payouts are reviewed and dispatched within 24 hours.",
+    a: "Go to your Earnings page to request a withdrawal to your verified bKash number. Payouts are reviewed and dispatched within 24 hours.",
   },
 ];
 
