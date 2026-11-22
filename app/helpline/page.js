@@ -178,8 +178,10 @@ export default function HelplinePage() {
           rel="noopener noreferrer"
           className="border border-line rounded-[14px] bg-surface p-5 hover:border-emerald-500/50 hover:shadow-md transition-all group block"
         >
-          <div className="w-12 h-12 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center text-[22px] mb-3 group-hover:scale-110 transition-transform">
-            💬
+          <div className="w-12 h-12 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+            </svg>
           </div>
           <h3 className="font-display font-bold text-[15px] text-ink group-hover:text-emerald-500 transition-colors">
             WhatsApp Support
@@ -197,8 +199,10 @@ export default function HelplinePage() {
           href="tel:+8801840150075"
           className="border border-line rounded-[14px] bg-surface p-5 hover:border-accent/50 hover:shadow-md transition-all group block"
         >
-          <div className="w-12 h-12 rounded-xl bg-accent/15 text-accent flex items-center justify-center text-[22px] mb-3 group-hover:scale-110 transition-transform">
-            📞
+          <div className="w-12 h-12 rounded-xl bg-accent/15 text-accent flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+            </svg>
           </div>
           <h3 className="font-display font-bold text-[15px] text-ink group-hover:text-accent transition-colors">
             Official Hotline
@@ -216,8 +220,11 @@ export default function HelplinePage() {
           href="mailto:screwedone7@gmail.com?subject=Plinth%20Support%20Inquiry"
           className="border border-line rounded-[14px] bg-surface p-5 hover:border-ink hover:shadow-md transition-all group block"
         >
-          <div className="w-12 h-12 rounded-xl bg-ink/10 text-ink flex items-center justify-center text-[22px] mb-3 group-hover:scale-110 transition-transform">
-            ✉️
+          <div className="w-12 h-12 rounded-xl bg-ink/10 text-ink flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect width="20" height="16" x="2" y="4" rx="2" />
+              <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+            </svg>
           </div>
           <h3 className="font-display font-bold text-[15px] text-ink">
             Email Administration
@@ -243,7 +250,10 @@ export default function HelplinePage() {
               activeTab === "helpline" ? "border-accent text-accent" : "border-transparent text-inksoft hover:text-ink"
             }`}
           >
-            <span>📞</span> Request Helpline Callback
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+            </svg>
+            Request Helpline Callback
           </button>
           <button
             type="button"
@@ -252,7 +262,10 @@ export default function HelplinePage() {
               activeTab === "feedback" ? "border-accent text-accent" : "border-transparent text-inksoft hover:text-ink"
             }`}
           >
-            <span>💬</span> Submit Platform Feedback
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            </svg>
+            Submit Platform Feedback
           </button>
         </div>
 
@@ -375,7 +388,7 @@ export default function HelplinePage() {
                       </button>
                     ))}
                     <span className="text-[13px] font-semibold text-ink ml-2">
-                      {rating === 5 ? "Excellent! 🌟" : rating === 4 ? "Great 👍" : rating === 3 ? "Good 👌" : rating === 2 ? "Needs Work 🤔" : "Poor 😞"}
+                      {rating === 5 ? "Excellent (5/5)" : rating === 4 ? "Great (4/5)" : rating === 3 ? "Good (3/5)" : rating === 2 ? "Needs Work (2/5)" : "Poor (1/5)"}
                     </span>
                   </div>
                 </div>

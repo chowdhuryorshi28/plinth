@@ -413,7 +413,10 @@ export default function NavBar() {
               <Link href="/dashboard" onClick={() => setMobileOpen(false)}>Dashboard</Link>
               <Link href="/earnings" onClick={() => setMobileOpen(false)}>Earnings</Link>
               <Link href="/helpline" onClick={() => setMobileOpen(false)} className="text-accent font-medium flex items-center gap-1.5">
-                <span>🎧</span> Helpline &amp; Feedback
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
+                  <path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3" />
+                </svg>
+                Helpline &amp; Feedback
               </Link>
               {isAdmin && <Link href="/admin/overview" onClick={() => setMobileOpen(false)}>Admin</Link>}
               <Link href="/profile" onClick={() => setMobileOpen(false)}>Profile</Link>
@@ -424,7 +427,10 @@ export default function NavBar() {
               <Link href="/login" onClick={() => setMobileOpen(false)}>Log in</Link>
               <Link href="/signup" onClick={() => setMobileOpen(false)}>Sign up</Link>
               <Link href="/helpline" onClick={() => setMobileOpen(false)} className="text-accent font-medium flex items-center gap-1.5">
-                <span>🎧</span> Helpline &amp; Feedback
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
+                  <path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3" />
+                </svg>
+                Helpline &amp; Feedback
               </Link>
             </>
           )}
