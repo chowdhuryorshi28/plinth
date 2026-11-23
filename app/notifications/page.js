@@ -28,15 +28,24 @@ export default function NotificationsPage() {
     load();
 
     const channel = supabase
-      .channel(`page-notifs-${user.id}`)
+      .channel(`page-notifs-live-${user.id}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${user.id}` },
-        () => load()
+        { event: "*", schema: "public", table: "notifications" },
+        (payload) => {
+          const isTarget =
+            (payload.new && payload.new.user_id === user.id) ||
+            (payload.old && payload.old.user_id === user.id);
+          if (!isTarget) return;
+          load();
+        }
       )
       .subscribe();
 
+    const interval = setInterval(load, 3000);
+
     return () => {
+      clearInterval(interval);
       supabase.removeChannel(channel);
     };
   }, [user]);

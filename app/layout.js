@@ -1,5 +1,6 @@
 import "./globals.css";
 import NavBar from "../components/NavBar";
+import MobileBottomNav from "../components/MobileBottomNav";
 import VerificationBanner from "../components/VerificationBanner";
 import Footer from "../components/Footer";
 import RegisterSW from "../components/RegisterSW";
@@ -41,9 +42,10 @@ export default function RootLayout({ children }) {
           <PresenceProvider>
             <NavBar />
             <VerificationBanner />
-            <main className="flex-1">{children}</main>
+            <main className="flex-1 pb-16 md:pb-0">{children}</main>
             <Footer />
             <HelplineFeedbackWidget />
+            <MobileBottomNav />
             <RegisterSW />
           </PresenceProvider>
         </ThemeProvider>

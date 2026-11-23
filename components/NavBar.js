@@ -40,6 +40,39 @@ function ThemeToggle({ className = "" }) {
   );
 }
 
+// Soft audio notification chime using Web Audio API
+function playNotifSound() {
+  if (typeof window === "undefined") return;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
+    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.12); // A5
+    gain.gain.setValueAtTime(0.12, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.35);
+  } catch (_) {}
+}
+
+function fireBrowserNotification(notif) {
+  if (typeof window === "undefined" || !("Notification" in window)) return;
+  if (Notification.permission === "granted") {
+    try {
+      new Notification("Plinth", {
+        body: notif.message,
+        icon: "/icons/icon-192.png",
+      });
+    } catch (_) {}
+  }
+}
+
 export default function NavBar() {
   const supabase = createClient();
   const router = useRouter();
@@ -54,6 +87,31 @@ export default function NavBar() {
   const [notifUnread, setNotifUnread] = useState(0);
   const notifRef = useRef(null);
   const isOnline = useOnline(user?.id);
+
+  // In-app instant notification toast
+  const [activeToast, setActiveToast] = useState(null);
+  const toastTimerRef = useRef(null);
+
+  const showToastNotification = (notif) => {
+    if (!notif?.message) return;
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setActiveToast(notif);
+    fireBrowserNotification(notif);
+    toastTimerRef.current = setTimeout(() => {
+      setActiveToast(null);
+    }, 6500);
+  };
+
+  // Sync count badges to MobileBottomNav
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("plinth:counts", {
+          detail: { notifUnread, unreadCount },
+        })
+      );
+    }
+  }, [notifUnread, unreadCount]);
 
   // Close notifications dropdown when clicking outside
   useEffect(() => {
@@ -112,8 +170,19 @@ export default function NavBar() {
         .then(({ count }) => setUnreadCount(count || 0));
     };
     checkUnread();
-    const interval = setInterval(checkUnread, 8000);
-    return () => clearInterval(interval);
+    const interval = setInterval(checkUnread, 4000);
+
+    const msgChannel = supabase
+      .channel(`navbar-msgs-${user.id}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, () => {
+        checkUnread();
+      })
+      .subscribe();
+
+    return () => {
+      clearInterval(interval);
+      supabase.removeChannel(msgChannel);
+    };
   }, [user]);
 
   useEffect(() => {
@@ -124,33 +193,39 @@ export default function NavBar() {
         .select("*")
         .eq("user_id", user.id)
         .order("created_at", { ascending: false })
-        .limit(20)
+        .limit(25)
         .then(({ data }) => {
-          setNotifications(data || []);
-          setNotifUnread((data || []).filter((n) => !n.read_at).length);
+          if (data) {
+            setNotifications(data);
+            setNotifUnread(data.filter((n) => !n.read_at).length);
+          }
         });
     };
     loadNotifs();
 
-    // Real-time notification updates
+    // Instant Real-time notification updates
     const channel = supabase
-      .channel(`notifs-${user.id}`)
+      .channel(`navbar-notifs-${user.id}`)
       .on(
         "postgres_changes",
-        { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${user.id}` },
+        { event: "*", schema: "public", table: "notifications" },
         (payload) => {
-          setNotifications((cur) => [payload.new, ...cur]);
-          setNotifUnread((c) => c + 1);
+          const isTarget =
+            (payload.new && payload.new.user_id === user.id) ||
+            (payload.old && payload.old.user_id === user.id);
+          if (!isTarget) return;
+
+          loadNotifs();
+
+          if (payload.eventType === "INSERT" && payload.new) {
+            playNotifSound();
+            showToastNotification(payload.new);
+          }
         }
-      )
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "notifications", filter: `user_id=eq.${user.id}` },
-        () => loadNotifs()
       )
       .subscribe();
 
-    const interval = setInterval(loadNotifs, 10000);
+    const interval = setInterval(loadNotifs, 4000);
     return () => {
       clearInterval(interval);
       supabase.removeChannel(channel);
@@ -435,6 +510,50 @@ export default function NavBar() {
             </>
           )}
         </div>
+      )}
+      {/* Instant Notification Toast */}
+      {activeToast && (
+        <aside
+          role="status"
+          aria-live="polite"
+          className="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-[99] pointer-events-auto animate-in fade-in slide-in-from-top-4 duration-300"
+        >
+          <div className="bg-surface/95 border border-accent/40 shadow-2xl backdrop-blur-md rounded-xl p-3.5 flex items-start gap-3">
+            <div className="w-8 h-8 rounded-full bg-accent/15 text-accent flex items-center justify-center shrink-0 mt-0.5">
+              <IconBell size={16} />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-mono font-bold tracking-wider uppercase text-accent">New Notification</p>
+                <button
+                  type="button"
+                  onClick={() => setActiveToast(null)}
+                  className="text-inksoft hover:text-ink text-[12px] p-0.5 rounded transition-colors"
+                  aria-label="Dismiss notification"
+                >
+                  ✕
+                </button>
+              </div>
+              <p className="text-[13px] text-ink font-medium leading-snug mt-0.5 line-clamp-2">
+                {activeToast.message}
+              </p>
+              {activeToast.link && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const link = activeToast.link;
+                    openNotif(activeToast);
+                    setActiveToast(null);
+                    router.push(link);
+                  }}
+                  className="mt-2 text-[12px] text-accent font-semibold hover:underline flex items-center gap-1"
+                >
+                  View details →
+                </button>
+              )}
+            </div>
+          </div>
+        </aside>
       )}
     </header>
   );

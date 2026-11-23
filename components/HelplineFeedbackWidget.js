@@ -249,7 +249,7 @@ export default function HelplineFeedbackWidget() {
   return (
     <>
       {/* Floating Action Button */}
-      <div className="fixed bottom-5 right-5 z-40">
+      <div className="fixed bottom-20 md:bottom-5 right-4 md:right-5 z-40">
         <button
           type="button"
           onClick={() => setOpen(true)}

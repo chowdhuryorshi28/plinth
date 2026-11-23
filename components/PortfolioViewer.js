@@ -169,35 +169,35 @@ export default function PortfolioViewer({ item, owner, supabase, onClose, voteBu
                 </span>
               )}
             </div>
-            {/* Row 2: author · category · date */}
-            <div className="flex items-center gap-2 text-[11.5px] md:text-[12px] min-w-0 overflow-hidden">
+            {/* Row 2: author · category · date · description */}
+            <div className="flex items-center gap-2 text-[12px] md:text-[13px] min-w-0 overflow-hidden">
               {owner?.name && (
                 <Link
                   href={`/agents/${owner.id}`}
                   onClick={onClose}
-                  className="text-white/90 hover:text-accent font-medium transition-colors truncate shrink-0 max-w-[140px]"
+                  className="text-white hover:text-accent font-medium transition-colors truncate shrink-0 max-w-[150px]"
                 >
                   {owner.name}
                 </Link>
               )}
               {fullItem?.category && (
                 <>
-                  <span className="text-white/30 shrink-0">·</span>
-                  <span className="shrink-0 px-1.5 py-[1px] rounded-full bg-white/15 text-white/80 text-[9.5px] font-mono border border-white/10">
+                  <span className="text-white/50 shrink-0">·</span>
+                  <span className="shrink-0 px-2 py-[1.5px] rounded-full bg-white/15 text-white font-medium text-[10px] font-mono border border-white/20">
                     {fullItem.category}
                   </span>
                 </>
               )}
               {fullItem?.project_date && (
                 <>
-                  <span className="text-white/30 shrink-0">·</span>
-                  <span className="text-white/60 font-mono shrink-0">
+                  <span className="text-white/50 shrink-0">·</span>
+                  <span className="text-neutral-200 font-mono shrink-0 font-medium">
                     {new Date(fullItem.project_date).toLocaleDateString([], { month: "short", year: "numeric" })}
                   </span>
                 </>
               )}
               {fullItem?.description && (
-                <span className="hidden lg:block text-white/50 truncate max-w-[300px] xl:max-w-[480px]">
+                <span className="hidden lg:block text-neutral-200 truncate max-w-[340px] xl:max-w-[540px]">
                   · {fullItem.description}
                 </span>
               )}
