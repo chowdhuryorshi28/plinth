@@ -293,6 +293,20 @@ export default function PortfolioViewer({ item, owner, supabase, onClose, voteBu
                   </div>
                 )}
               </div>
+
+              {/* Full Text below PDF */}
+              {fullItem?.description && (
+                <div className="shrink-0 px-4 sm:px-6 py-3 border-t border-white/10 bg-black/85 backdrop-blur-md max-h-40 overflow-y-auto">
+                  <div className="max-w-3xl mx-auto">
+                    <p className="text-accent text-[11px] font-mono uppercase font-bold tracking-wider mb-1">
+                      Project Description
+                    </p>
+                    <p className="text-neutral-100 text-[12.5px] sm:text-[13.5px] leading-relaxed whitespace-pre-line font-normal">
+                      {fullItem.description}
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -323,12 +337,49 @@ export default function PortfolioViewer({ item, owner, supabase, onClose, voteBu
                   </div>
                 ))}
 
-                {/* Mobile-only description at bottom */}
+                {/* ── Full Text & Project Description (Below Last Page) ── */}
                 {fullItem?.description && (
-                  <div className="sm:hidden px-5 py-4 border-t border-white/[0.08]">
-                    <p className="text-white/60 text-[12.5px] leading-relaxed whitespace-pre-line border-l-2 border-accent/40 pl-3">
-                      {fullItem.description}
-                    </p>
+                  <div className="w-full px-5 sm:px-8 md:px-12 py-8 md:py-12 border-t border-white/[0.12] bg-[#12110e]">
+                    <div className="max-w-3xl mx-auto space-y-4">
+                      <div className="flex items-center gap-2.5 flex-wrap">
+                        <span className="px-2.5 py-1 rounded bg-accent/20 border border-accent/40 text-accent font-mono text-[11px] font-bold uppercase tracking-wider">
+                          Project Description
+                        </span>
+                        {fullItem?.category && (
+                          <span className="px-2 py-0.5 rounded-full bg-white/10 text-white/80 font-mono text-[11px] border border-white/10">
+                            {fullItem.category}
+                          </span>
+                        )}
+                        {fullItem?.project_date && (
+                          <span className="text-white/60 font-mono text-[11.5px]">
+                            {new Date(fullItem.project_date).toLocaleDateString([], { month: "long", year: "numeric" })}
+                          </span>
+                        )}
+                      </div>
+
+                      <h3 className="text-white font-display font-bold text-[18px] sm:text-[22px] leading-tight">
+                        {fullItem.title}
+                      </h3>
+
+                      {owner?.name && (
+                        <div className="flex items-center gap-2 text-white/70 text-[13px]">
+                          <span>Designed by</span>
+                          <Link
+                            href={`/agents/${owner.id}`}
+                            onClick={onClose}
+                            className="text-white font-medium hover:text-accent underline transition-colors"
+                          >
+                            {owner.name}
+                          </Link>
+                        </div>
+                      )}
+
+                      <div className="border-t border-white/10 pt-4">
+                        <p className="text-neutral-100 text-[13.5px] sm:text-[15px] leading-relaxed whitespace-pre-line font-normal selection:bg-accent selection:text-white">
+                          {fullItem.description}
+                        </p>
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>

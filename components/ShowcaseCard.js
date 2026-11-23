@@ -23,24 +23,31 @@ export default function ShowcaseCard({
   // Rank badge styling
   const getRankBadge = () => {
     if (!rank || rank > 10) return null;
+    const MedalIcon = () => (
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+        <circle cx="12" cy="8" r="7"/>
+        <polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/>
+      </svg>
+    );
+
     if (rank === 1) {
       return (
-        <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-400 via-amber-300 to-yellow-500 text-black font-mono text-[11px] font-extrabold shadow-md flex items-center gap-1">
-          <span>🥇</span> #{rank}
+        <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-400 via-amber-300 to-yellow-500 text-black font-mono text-[11px] font-extrabold shadow-md flex items-center gap-1.5">
+          <MedalIcon /> #{rank}
         </span>
       );
     }
     if (rank === 2) {
       return (
-        <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-slate-200 via-gray-100 to-slate-300 text-black font-mono text-[11px] font-extrabold shadow-md flex items-center gap-1">
-          <span>🥈</span> #{rank}
+        <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-slate-200 via-gray-100 to-slate-300 text-black font-mono text-[11px] font-extrabold shadow-md flex items-center gap-1.5">
+          <MedalIcon /> #{rank}
         </span>
       );
     }
     if (rank === 3) {
       return (
-        <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-600 to-amber-700 text-white font-mono text-[11px] font-extrabold shadow-md flex items-center gap-1">
-          <span>🥉</span> #{rank}
+        <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-600 to-amber-700 text-white font-mono text-[11px] font-extrabold shadow-md flex items-center gap-1.5">
+          <MedalIcon /> #{rank}
         </span>
       );
     }
@@ -93,7 +100,11 @@ export default function ShowcaseCard({
           )}
           {isPdf && (
             <span className="px-2 py-0.5 rounded-full bg-accent/90 backdrop-blur-md text-white border border-accent/40 text-[9.5px] font-mono uppercase font-bold tracking-wider shadow-sm flex items-center gap-1">
-              <span>📄</span> PDF
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
+                <polyline points="14 2 14 8 20 8"/>
+              </svg>
+              PDF
             </span>
           )}
         </div>

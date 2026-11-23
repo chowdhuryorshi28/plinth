@@ -407,7 +407,15 @@ export default function ShowcasePage() {
           /* ── Hall of Fame List ── */
           Object.keys(groupedHall).length === 0 ? (
             <div className="border border-dashed border-line rounded-[14px] py-20 text-center text-inksoft bg-surface/50">
-              <span className="text-[28px] block mb-2">🏆</span>
+              <div className="w-12 h-12 rounded-full bg-amber-500/10 text-amber-500 flex items-center justify-center mx-auto mb-3">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/>
+                  <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/>
+                  <path d="M4 22h16"/>
+                  <path d="M10 14.66V17c0 .55-.45 1-1 1H8c-.55 0-1 .45-1 1v1c0 .55.45 1 1 1h8c.55 0 1-.45 1-1v-1c0-.55-.45-1-1-1h-1c-.55 0-1-.45-1-1v-2.34"/>
+                  <path d="M6 4h12v5a6 6 0 0 1-12 0V4z"/>
+                </svg>
+              </div>
               <p className="text-[14.5px] font-medium text-ink">No Hall of Fame records yet</p>
               <p className="text-[13px] text-inksoft mt-1 max-w-sm mx-auto">
                 Winners from each month are recorded automatically on the 1st of the following month.
@@ -459,8 +467,11 @@ export default function ShowcasePage() {
 
                           {/* Top Rank Badge */}
                           <div className="absolute top-3.5 left-3.5 sm:top-4 sm:left-4 z-20">
-                            <span className="px-3 py-1 rounded-full bg-gradient-to-r from-amber-400 to-amber-600 text-black font-mono text-[11.5px] font-extrabold shadow-lg flex items-center gap-1">
-                              <span>🏆</span> #{w.rank}
+                            <span className="px-3 py-1 rounded-full bg-gradient-to-r from-amber-400 to-amber-600 text-black font-mono text-[11.5px] font-extrabold shadow-lg flex items-center gap-1.5">
+                              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16M10 14.66V17c0 .55-.45 1-1 1H8c-.55 0-1 .45-1 1v1c0 .55.45 1 1 1h8c.55 0 1-.45 1-1v-1c0-.55-.45-1-1-1h-1c-.55 0-1-.45-1-1v-2.34M6 4h12v5a6 6 0 0 1-12 0V4z"/>
+                              </svg>
+                              #{w.rank}
                             </span>
                           </div>
 
@@ -494,7 +505,15 @@ export default function ShowcasePage() {
         ) : items.length === 0 ? (
           /* ── Empty State ── */
           <div className="border border-dashed border-line rounded-[14px] py-20 text-center text-inksoft bg-surface/50">
-            <span className="text-[28px] block mb-2">🎨</span>
+            <div className="w-12 h-12 rounded-full bg-accent/10 text-accent flex items-center justify-center mx-auto mb-3">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/>
+                <circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/>
+                <circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/>
+                <circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/>
+                <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>
+              </svg>
+            </div>
             <p className="text-[14.5px] font-medium text-ink">No portfolio pieces found</p>
             <p className="text-[13px] text-inksoft mt-1 max-w-sm mx-auto">
               {activeTab === "rising"

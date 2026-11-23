@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "../../lib/supabase/client";
-import { PrimaryButton, SecondaryButton, CATEGORIES, IconShieldCheck } from "../../components/ui";
+import { PrimaryButton, SecondaryButton, CATEGORIES, IconShieldCheck, IconBriefcase } from "../../components/ui";
 import { BD_DISTRICTS } from "../../lib/districts";
 
 const MAX_IMAGES = 3;
@@ -56,6 +56,7 @@ export default function PostProjectPage() {
     location: "", deadline: "", hours: "", budgetMin: "", budgetMax: "", negotiable: "",
   });
   const [images, setImages] = useState([]);
+  const [isDraggingImage, setIsDraggingImage] = useState(false);
   const [errors, setErrors] = useState({});
   const [posting, setPosting] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -126,14 +127,13 @@ export default function PostProjectPage() {
     setErrors((cur) => (cur[key] ? { ...cur, [key]: "" } : cur));
   };
 
-  const addImages = (e) => {
-    const picked = Array.from(e.target.files || []);
-    e.target.value = "";
-    if (picked.length === 0) return;
+  const processImageFiles = (picked) => {
+    const list = Array.from(picked || []);
+    if (list.length === 0) return;
 
     let message = "";
     const valid = [];
-    for (const file of picked) {
+    for (const file of list) {
       if (!file.type.startsWith("image/")) { message = "Only image files can be added."; continue; }
       if (file.size > MAX_IMAGE_BYTES) { message = "Each image must be under 8 MB."; continue; }
       valid.push(file);
@@ -143,6 +143,11 @@ export default function PostProjectPage() {
     const accepted = valid.slice(0, Math.max(room, 0)).map((file) => ({ file, url: URL.createObjectURL(file) }));
     setImages((cur) => [...cur, ...accepted]);
     setErrors((cur) => ({ ...cur, images: message }));
+  };
+
+  const addImages = (e) => {
+    processImageFiles(e.target.files);
+    e.target.value = "";
   };
 
   const removeImage = (index) => {
@@ -249,7 +254,7 @@ export default function PostProjectPage() {
         if (targetAgentId) {
           await supabase.from("notifications").insert({
             user_id: targetAgentId,
-            message: `📋 Project "${data.title}" was created for your conversation!`,
+            message: `Project "${data.title}" was created for your conversation!`,
             link: `/messages/${targetThreadId}`,
           });
         }
@@ -324,7 +329,7 @@ export default function PostProjectPage() {
         <div className="mb-6 p-4 rounded-[12px] bg-accent/10 border border-accent/25 flex items-center justify-between gap-3 flex-wrap shadow-sm">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-full bg-accent/20 text-accent flex items-center justify-center font-bold text-[14px] shrink-0">
-              💼
+              <IconBriefcase size={18} className="text-accent" />
             </div>
             <div>
               <div className="text-[13.5px] font-semibold text-ink">
@@ -481,9 +486,19 @@ export default function PostProjectPage() {
             ))}
             {images.length < MAX_IMAGES && (
               <label htmlFor="project-images"
-                className="aspect-[4/3] rounded-[6px] border border-dashed border-line flex flex-col items-center justify-center text-[12px] text-inksoft cursor-pointer hover:border-accent hover:text-ink">
+                onDragOver={(e) => { e.preventDefault(); setIsDraggingImage(true); }}
+                onDragEnter={(e) => { e.preventDefault(); setIsDraggingImage(true); }}
+                onDragLeave={(e) => { e.preventDefault(); setIsDraggingImage(false); }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDraggingImage(false);
+                  if (e.dataTransfer.files?.length) processImageFiles(e.dataTransfer.files);
+                }}
+                className={`aspect-[4/3] rounded-[6px] border-2 border-dashed flex flex-col items-center justify-center text-[12px] cursor-pointer transition-all ${
+                  isDraggingImage ? "border-accent bg-accent/15 text-accent" : "border-line text-inksoft hover:border-accent hover:text-ink"
+                }`}>
                 <span className="text-[20px] leading-none">+</span>
-                <span className="mt-1">Add image</span>
+                <span className="mt-1">{isDraggingImage ? "Drop image" : "Add / drop"}</span>
               </label>
             )}
           </div>

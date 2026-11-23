@@ -59,6 +59,9 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [viewing, setViewing] = useState(null);
+  const [dragOverPdf, setDragOverPdf] = useState(false);
+  const [dragOverImages, setDragOverImages] = useState(false);
+  const [dragOverCover, setDragOverCover] = useState(false);
   const originalPaths = useRef([]);
 
   async function load() {
@@ -144,9 +147,8 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
     setError("");
   }
 
-  async function addFiles(e) {
-    const picked = Array.from(e.target.files || []);
-    e.target.value = "";
+  async function processImageFiles(files) {
+    const picked = Array.from(files || []);
     if (!picked.length || !draft) return;
     setError("");
     const room = MAX_PAGES - draft.pages.length;
@@ -184,9 +186,12 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
     if (messages.length) setError(messages.slice(0, 3).join(" "));
   }
 
-  function handlePdfSelect(e) {
-    const file = e.target.files?.[0];
+  function addFiles(e) {
+    processImageFiles(e.target.files);
     e.target.value = "";
+  }
+
+  function processPdfFile(file) {
     if (!file || !draft) return;
     setError("");
 
@@ -208,14 +213,18 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
     }));
   }
 
-  function handleCoverSelect(e) {
+  function handlePdfSelect(e) {
     const file = e.target.files?.[0];
     e.target.value = "";
+    processPdfFile(file);
+  }
+
+  function processCoverFile(file) {
     if (!file || !draft) return;
     setError("");
 
     if (!file.type.startsWith("image/")) {
-      setError("Cover must be an image (JPG or PNG).");
+      setError("Cover must be an image (JPG, PNG or WebP).");
       return;
     }
 
@@ -228,6 +237,12 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
       coverFile: file,
       coverPreview: URL.createObjectURL(file),
     }));
+  }
+
+  function handleCoverSelect(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    processCoverFile(file);
   }
 
   function movePage(index, direction) {
@@ -465,7 +480,13 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
                     : "border-line bg-paper text-inksoft hover:text-ink hover:border-ink/30"
                 }`}
               >
-                <span className="text-[24px]">🖼️</span>
+                <div className="w-10 h-10 rounded-[8px] bg-accent/10 text-accent flex items-center justify-center shrink-0">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>
+                    <circle cx="9" cy="9" r="2"/>
+                    <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
+                  </svg>
+                </div>
                 <div>
                   <div className="font-semibold text-[13.5px] text-ink">Image Gallery</div>
                   <div className="text-[11.5px] text-inksoft">Up to 12 landscape pages (A3 / 16:10)</div>
@@ -481,7 +502,15 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
                     : "border-line bg-paper text-inksoft hover:text-ink hover:border-ink/30"
                 }`}
               >
-                <span className="text-[24px]">📄</span>
+                <div className="w-10 h-10 rounded-[8px] bg-accent/10 text-accent flex items-center justify-center shrink-0">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
+                    <polyline points="14 2 14 8 20 8"/>
+                    <line x1="16" y1="13" x2="8" y2="13"/>
+                    <line x1="16" y1="17" x2="8" y2="17"/>
+                    <line x1="10" y1="9" x2="8" y2="9"/>
+                  </svg>
+                </div>
                 <div>
                   <div className="font-semibold text-[13.5px] text-ink">PDF Portfolio</div>
                   <div className="text-[11.5px] text-inksoft">Full document & seamless viewer (Max 10MB)</div>
@@ -553,7 +582,22 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
                 <label className="text-[12px] text-ink font-semibold block mb-1.5">
                   PDF Document (Max 10MB)
                 </label>
-                <div className="border border-dashed border-line rounded-[10px] p-5 text-center bg-paper hover:border-accent transition-colors">
+                <div
+                  onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setDragOverPdf(true); }}
+                  onDragEnter={(e) => { e.preventDefault(); e.stopPropagation(); setDragOverPdf(true); }}
+                  onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setDragOverPdf(false); }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setDragOverPdf(false);
+                    if (e.dataTransfer.files?.length) processPdfFile(e.dataTransfer.files[0]);
+                  }}
+                  className={`border-2 border-dashed rounded-[12px] p-6 text-center transition-all cursor-pointer ${
+                    dragOverPdf
+                      ? "border-accent bg-accent/15 ring-4 ring-accent/20 scale-[1.01]"
+                      : "border-line bg-paper hover:border-accent/60 hover:bg-paperdim/50"
+                  }`}
+                >
                   <input
                     id="pfPdfFile"
                     type="file"
@@ -562,15 +606,27 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
                     onChange={handlePdfSelect}
                   />
                   <label htmlFor="pfPdfFile" className="cursor-pointer block">
-                    <div className="text-[28px] mb-1">📄</div>
+                    <div className="w-12 h-12 rounded-full bg-accent/10 text-accent flex items-center justify-center mx-auto mb-2.5">
+                      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
+                        <polyline points="14 2 14 8 20 8"/>
+                        <line x1="16" y1="13" x2="8" y2="13"/>
+                        <line x1="16" y1="17" x2="8" y2="17"/>
+                        <line x1="10" y1="9" x2="8" y2="9"/>
+                      </svg>
+                    </div>
                     {draft.pdfFileName ? (
                       <div className="text-[13px] text-accent font-medium">
-                        Selected: <span className="underline">{draft.pdfFileName}</span>
+                        Selected: <span className="underline font-semibold">{draft.pdfFileName}</span>
+                        <div className="text-[11.5px] text-inksoft mt-1">Drag another PDF here or click to change</div>
                       </div>
                     ) : (
                       <>
-                        <div className="text-[13px] font-semibold text-ink">Click to upload PDF document</div>
-                        <div className="text-[11.5px] text-inksoft mt-1">Maximum file size: 10 MB</div>
+                        <div className="text-[13.5px] font-semibold text-ink">
+                          {dragOverPdf ? "Drop your PDF file here" : "Drag and drop PDF portfolio here"}
+                        </div>
+                        <div className="text-[12px] text-accent font-medium mt-1">or click to browse from device</div>
+                        <div className="text-[11px] text-inksoft mt-1 font-mono">Maximum file size: 10 MB</div>
                       </>
                     )}
                   </label>
@@ -581,14 +637,26 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
                 <label className="text-[12px] text-inksoft block mb-1.5">
                   Cover Image (Optional): Upload a render or drawing to display on showcase cards
                 </label>
-                <div className="flex items-center gap-4">
+                <div
+                  onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setDragOverCover(true); }}
+                  onDragEnter={(e) => { e.preventDefault(); e.stopPropagation(); setDragOverCover(true); }}
+                  onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setDragOverCover(false); }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setDragOverCover(false);
+                    if (e.dataTransfer.files?.length) processCoverFile(e.dataTransfer.files[0]);
+                  }}
+                  className="flex items-center gap-4 flex-wrap"
+                >
                   {draft.coverPreview ? (
-                    <div className="relative w-36 aspect-[16/10] rounded-[8px] overflow-hidden border border-line bg-paperdim shrink-0">
+                    <div className="relative w-36 aspect-[16/10] rounded-[8px] overflow-hidden border border-line bg-paperdim shrink-0 shadow-sm">
                       <img src={draft.coverPreview} alt="Cover" className="w-full h-full object-cover" />
                       <button
                         type="button"
                         onClick={() => setDraft({ ...draft, coverFile: null, coverPreview: "" })}
-                        className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 text-white text-[11px] flex items-center justify-center"
+                        className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 hover:bg-black text-white text-[11px] flex items-center justify-center transition-colors"
+                        aria-label="Remove cover image"
                       >
                         ✕
                       </button>
@@ -597,9 +665,18 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
 
                   <label
                     htmlFor="pfCoverFile"
-                    className="cursor-pointer px-3.5 py-2 rounded-[8px] border border-line bg-paper text-ink text-[12.5px] font-medium hover:border-accent hover:text-accent transition-colors inline-flex items-center gap-1.5"
+                    className={`cursor-pointer px-4 py-2.5 rounded-[8px] border text-[12.5px] font-medium transition-all inline-flex items-center gap-2 ${
+                      dragOverCover
+                        ? "border-accent bg-accent/15 text-accent ring-2 ring-accent/30"
+                        : "border-line bg-paper text-ink hover:border-accent hover:text-accent"
+                    }`}
                   >
-                    <span>🖼️</span> {draft.coverPreview ? "Change cover image" : "Upload cover image"}
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
+                      <rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>
+                      <circle cx="9" cy="9" r="2"/>
+                      <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
+                    </svg>
+                    <span>{draft.coverPreview ? "Change cover image" : "Upload or drop cover image"}</span>
                   </label>
                   <input
                     id="pfCoverFile"
@@ -616,6 +693,44 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
               <div className="text-[12px] text-inksoft mb-2.5">
                 Pages ({draft.pages.length}/{MAX_PAGES}). Landscape architectural pages work best (16:10 or A3 landscape).
               </div>
+
+              {/* Dedicated Drag and Drop Zone for Gallery */}
+              {draft.pages.length < MAX_PAGES && (
+                <div
+                  onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setDragOverImages(true); }}
+                  onDragEnter={(e) => { e.preventDefault(); e.stopPropagation(); setDragOverImages(true); }}
+                  onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setDragOverImages(false); }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setDragOverImages(false);
+                    if (e.dataTransfer.files?.length) processImageFiles(e.dataTransfer.files);
+                  }}
+                  className={`border-2 border-dashed rounded-[12px] p-5 mb-4 text-center transition-all cursor-pointer ${
+                    dragOverImages
+                      ? "border-accent bg-accent/15 ring-4 ring-accent/20 scale-[1.01]"
+                      : "border-line bg-paper hover:border-accent/60 hover:bg-paperdim/50"
+                  }`}
+                >
+                  <label htmlFor="pfFiles" className="cursor-pointer block">
+                    <div className="w-10 h-10 rounded-full bg-accent/10 text-accent flex items-center justify-center mx-auto mb-2">
+                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                        <polyline points="17 8 12 3 7 8"/>
+                        <line x1="12" y1="3" x2="12" y2="15"/>
+                      </svg>
+                    </div>
+                    <div className="text-[13.5px] font-semibold text-ink">
+                      {dragOverImages ? "Drop landscape image pages here" : "Drag and drop portfolio pages here"}
+                    </div>
+                    <div className="text-[12px] text-accent font-medium mt-0.5">or click to browse multiple files</div>
+                    <div className="text-[11px] text-inksoft mt-1">
+                      JPG, PNG or WebP · Landscape A3 / 16:10 format · up to {MAX_PAGES - draft.pages.length} more pages
+                    </div>
+                  </label>
+                </div>
+              )}
+
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 {draft.pages.map((p, i) => (
                   <div key={p.key} className="border border-line rounded-[8px] overflow-hidden bg-paperdim">
@@ -656,10 +771,21 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
                 {draft.pages.length < MAX_PAGES && (
                   <label
                     htmlFor="pfFiles"
-                    className="aspect-[16/10] rounded-[8px] border border-dashed border-line flex flex-col items-center justify-center text-[12px] text-inksoft cursor-pointer hover:border-accent hover:text-ink bg-paper"
+                    onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setDragOverImages(true); }}
+                    onDragEnter={(e) => { e.preventDefault(); e.stopPropagation(); setDragOverImages(true); }}
+                    onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setDragOverImages(false); }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setDragOverImages(false);
+                      if (e.dataTransfer.files?.length) processImageFiles(e.dataTransfer.files);
+                    }}
+                    className={`aspect-[16/10] rounded-[8px] border-2 border-dashed flex flex-col items-center justify-center text-[12px] cursor-pointer transition-all bg-paper ${
+                      dragOverImages ? "border-accent bg-accent/15 text-accent" : "border-line text-inksoft hover:border-accent hover:text-ink"
+                    }`}
                   >
                     <Icon name="plus" size={20} />
-                    <span className="mt-1">Add pages</span>
+                    <span className="mt-1 font-medium">Add pages</span>
                   </label>
                 )}
               </div>
@@ -721,7 +847,7 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
                     <img src={cover} alt={item.title} loading="lazy" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
                   ) : (
                     <div className="w-full h-full flex flex-col items-center justify-center text-inksoft">
-                      <span className="text-[24px] mb-1">{isPdf ? "📄" : "🖼️"}</span>
+                      {isPdf ? <Icon name="doc" size={26} className="text-inksoft mb-1" /> : <Icon name="image" size={26} className="text-inksoft mb-1" />}
                       <span className="text-[11.5px] font-medium">{isPdf ? "PDF Document" : "No preview"}</span>
                     </div>
                   )}
@@ -735,7 +861,7 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
 
                     {isPdf ? (
                       <span className="px-2 py-0.5 rounded-full bg-accent text-white text-[10px] font-mono font-bold tracking-wider shadow-sm flex items-center gap-1">
-                        <span>📄</span> PDF
+                        <Icon name="doc" size={11} className="text-white" /> PDF
                       </span>
                     ) : (
                       <span className="px-2 py-0.5 rounded-full bg-black/65 text-white text-[10.5px] font-mono">
