@@ -6,10 +6,10 @@ export default function Footer() {
   if (pathname?.startsWith("/messages")) return null;
 
   return (
-    <footer className="border-t border-line mt-16">
+    <footer className="border-t border-line mt-16 pb-24 md:pb-8">
       <div className="max-w-7xl mx-auto px-5 md:px-8 py-8 flex flex-col sm:flex-row items-center justify-between gap-4">
         <span className="text-[12.5px] text-inksoft">
-          © {new Date().getFullYear()} Plinth. Designed &amp; built by <strong className="text-ink">p._.orshi</strong>.
+          © {new Date().getFullYear()} Plinth. All rights reserved.
         </span>
         <div className="flex items-center gap-5 text-[13px] text-inksoft flex-wrap justify-center">
           <a href="/" className="hover:text-ink">Browse</a>

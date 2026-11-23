@@ -83,74 +83,128 @@ export default function MobileBottomNav() {
   const isInsideChat = pathname.startsWith("/messages/") && pathname.split("/").filter(Boolean).length > 1;
   if (isInsideChat) return null;
 
-  const isHome = pathname === "/";
-  const isShowcase = pathname.startsWith("/showcase");
+  const isProfile = pathname.startsWith("/profile");
+  const isEarnings = pathname.startsWith("/earnings");
   const isPost = pathname.startsWith("/post");
   const isMessages = pathname === "/messages";
   const isNotifs = pathname.startsWith("/notifications");
+  const isHome = pathname === "/";
+  const isShowcase = pathname.startsWith("/showcase");
   const isLogin = pathname.startsWith("/login");
   const isSignup = pathname.startsWith("/signup");
 
   return (
     <nav
       aria-label="Mobile Navigation"
-      className="fixed bottom-0 left-0 right-0 z-40 md:hidden bg-surface/92 backdrop-blur-xl border-t border-line/80 shadow-[0_-4px_24px_rgba(0,0,0,0.08)]"
+      className="fixed bottom-0 left-0 right-0 z-40 md:hidden bg-surface border-t border-line shadow-[0_-2px_12px_rgba(0,0,0,0.08)]"
       style={{ paddingBottom: "max(0.35rem, env(safe-area-inset-bottom))" }}
     >
       <div className="flex items-center justify-around px-2 pt-1.5 pb-1 max-w-md mx-auto">
-        {/* Tab 1: Home / Feed */}
-        <Link
-          href="/"
-          className={`flex flex-col items-center justify-center flex-1 py-1 px-1 rounded-lg transition-colors ${
-            isHome ? "text-accent font-semibold" : "text-inksoft hover:text-ink"
-          }`}
-        >
-          <div className="relative">
-            <svg
-              width="21"
-              height="21"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={isHome ? "2.3" : "1.8"}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-              <polyline points="9 22 9 12 15 12 15 22" />
-            </svg>
-          </div>
-          <span className="text-[10px] mt-1 tracking-tight">Home</span>
-        </Link>
+        {/* Tab 1: Profile (logged in) or Home (logged out) */}
+        {user ? (
+          <Link
+            href="/profile"
+            className={`flex flex-col items-center justify-center flex-1 py-1 px-1 rounded-lg transition-colors ${
+              isProfile ? "text-accent font-semibold" : "text-inksoft hover:text-ink"
+            }`}
+          >
+            <div className="relative">
+              <svg
+                width="21"
+                height="21"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={isProfile ? "2.3" : "1.8"}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+              </svg>
+            </div>
+            <span className="text-[10px] mt-1 tracking-tight">Profile</span>
+          </Link>
+        ) : (
+          <Link
+            href="/"
+            className={`flex flex-col items-center justify-center flex-1 py-1 px-1 rounded-lg transition-colors ${
+              isHome ? "text-accent font-semibold" : "text-inksoft hover:text-ink"
+            }`}
+          >
+            <div className="relative">
+              <svg
+                width="21"
+                height="21"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={isHome ? "2.3" : "1.8"}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                <polyline points="9 22 9 12 15 12 15 22" />
+              </svg>
+            </div>
+            <span className="text-[10px] mt-1 tracking-tight">Home</span>
+          </Link>
+        )}
 
-        {/* Tab 2: Showcase */}
-        <Link
-          href="/showcase"
-          className={`flex flex-col items-center justify-center flex-1 py-1 px-1 rounded-lg transition-colors ${
-            isShowcase ? "text-accent font-semibold" : "text-inksoft hover:text-ink"
-          }`}
-        >
-          <div className="relative">
-            <svg
-              width="21"
-              height="21"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={isShowcase ? "2.3" : "1.8"}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <rect width="7" height="7" x="3" y="3" rx="1.5" />
-              <rect width="7" height="7" x="14" y="3" rx="1.5" />
-              <rect width="7" height="7" x="14" y="14" rx="1.5" />
-              <rect width="7" height="7" x="3" y="14" rx="1.5" />
-            </svg>
-          </div>
-          <span className="text-[10px] mt-1 tracking-tight">Showcase</span>
-        </Link>
+        {/* Tab 2: Earnings (logged in) or Showcase (logged out) */}
+        {user ? (
+          <Link
+            href="/earnings"
+            className={`flex flex-col items-center justify-center flex-1 py-1 px-1 rounded-lg transition-colors ${
+              isEarnings ? "text-accent font-semibold" : "text-inksoft hover:text-ink"
+            }`}
+          >
+            <div className="relative">
+              <svg
+                width="21"
+                height="21"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={isEarnings ? "2.3" : "1.8"}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" />
+                <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" />
+              </svg>
+            </div>
+            <span className="text-[10px] mt-1 tracking-tight">Earnings</span>
+          </Link>
+        ) : (
+          <Link
+            href="/showcase"
+            className={`flex flex-col items-center justify-center flex-1 py-1 px-1 rounded-lg transition-colors ${
+              isShowcase ? "text-accent font-semibold" : "text-inksoft hover:text-ink"
+            }`}
+          >
+            <div className="relative">
+              <svg
+                width="21"
+                height="21"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={isShowcase ? "2.3" : "1.8"}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <rect width="7" height="7" x="3" y="3" rx="1.5" />
+                <rect width="7" height="7" x="14" y="3" rx="1.5" />
+                <rect width="7" height="7" x="14" y="14" rx="1.5" />
+                <rect width="7" height="7" x="3" y="14" rx="1.5" />
+              </svg>
+            </div>
+            <span className="text-[10px] mt-1 tracking-tight">Showcase</span>
+          </Link>
+        )}
 
-        {/* Tab 3: Post (Prominent Center Button) */}
+        {/* Tab 3: Post (Elevated Center Button) */}
         <Link
           href="/post"
           className="flex flex-col items-center justify-center flex-1 -mt-3.5 group"

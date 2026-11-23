@@ -448,27 +448,7 @@ export default function NavBar() {
           )}
         </nav>
 
-        <div className="flex items-center gap-1 md:hidden">
-          {user && (
-            <>
-              <Link href="/messages" className="relative text-ink p-1.5" title="Messages" aria-label="Messages">
-                <IconChat size={20} />
-                {unreadCount > 0 && (
-                  <span className="absolute top-0.5 right-0.5 bg-accent text-white text-[9px] font-bold w-3.5 h-3.5 rounded-full flex items-center justify-center">
-                    {unreadCount > 9 ? "9+" : unreadCount}
-                  </span>
-                )}
-              </Link>
-              <Link href="/notifications" className="relative text-ink p-1.5" title="Notifications" aria-label="Notifications">
-                <IconBell size={20} />
-                {notifUnread > 0 && (
-                  <span className="absolute top-0.5 right-0.5 bg-accent text-white text-[9px] font-bold w-3.5 h-3.5 rounded-full flex items-center justify-center">
-                    {notifUnread > 9 ? "9+" : notifUnread}
-                  </span>
-                )}
-              </Link>
-            </>
-          )}
+        <div className="flex items-center gap-1.5 md:hidden">
           <ThemeToggle />
           <button className="text-ink p-1.5" onClick={() => setMobileOpen(!mobileOpen)} aria-label={mobileOpen ? "Close menu" : "Open menu"}>
             {mobileOpen ? <IconX /> : <IconMenu />}
@@ -482,11 +462,8 @@ export default function NavBar() {
           <Link href="/showcase" onClick={() => setMobileOpen(false)}>Showcase</Link>
           {user ? (
             <>
-
-              <Link href="/post" onClick={() => setMobileOpen(false)}>Post a Project</Link>
               <Link href="/agents" onClick={() => setMobileOpen(false)}>Find Experts</Link>
               <Link href="/dashboard" onClick={() => setMobileOpen(false)}>Dashboard</Link>
-              <Link href="/earnings" onClick={() => setMobileOpen(false)}>Earnings</Link>
               <Link href="/helpline" onClick={() => setMobileOpen(false)} className="text-accent font-medium flex items-center gap-1.5">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
                   <path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3" />
@@ -494,11 +471,11 @@ export default function NavBar() {
                 Helpline &amp; Feedback
               </Link>
               {isAdmin && <Link href="/admin/overview" onClick={() => setMobileOpen(false)}>Admin</Link>}
-              <Link href="/profile" onClick={() => setMobileOpen(false)}>Profile</Link>
               <button onClick={logout} className="text-left text-inksoft hover:text-red-400 transition-colors duration-200">Log out</button>
             </>
           ) : (
             <>
+              <Link href="/agents" onClick={() => setMobileOpen(false)}>Find Experts</Link>
               <Link href="/login" onClick={() => setMobileOpen(false)}>Log in</Link>
               <Link href="/signup" onClick={() => setMobileOpen(false)}>Sign up</Link>
               <Link href="/helpline" onClick={() => setMobileOpen(false)} className="text-accent font-medium flex items-center gap-1.5">
