@@ -15,6 +15,16 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [requests, setRequests] = useState([]);
+
+  async function loadRequests() {
+    const { data } = await supabase
+      .from("deal_requests")
+      .select("*")
+      .eq("deal_id", deal.id)
+      .order("created_at", { ascending: false });
+    setRequests(data || []);
+  }
 
   useEffect(() => {
     let stale = false;
@@ -26,7 +36,9 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
         .then(({ data }) => { if (!stale) setLastPayment(data || null); });
     }
 
-    // Real-time listener for deals and payments on this deal
+    loadRequests();
+
+    // Real-time listener for deals, payments, and cancellation requests
     const channel = supabase
       .channel(`deal-payment-${deal.id}`)
       .on(
@@ -45,6 +57,13 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
           if (payload.new && isOwner) {
             setLastPayment(payload.new);
           }
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "deal_requests", filter: `deal_id=eq.${deal.id}` },
+        () => {
+          loadRequests();
         }
       )
       .subscribe();
@@ -90,7 +109,7 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
       try {
         const { error: insErr } = await supabase.from("payments").insert({
           deal_id: deal.id,
-          user_id: user.id, // Fixes: null value in column "user_id" of relation "payments" violates not-null constraint
+          user_id: user.id,
           payer_id: deal.owner_id || user.id,
           payee_id: deal.helper_id,
           amount: deal.amount,
@@ -100,7 +119,6 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
         });
 
         if (insErr) {
-          // If payer_id/payee_id columns don't exist, try minimal insert with user_id
           const { error: retryErr } = await supabase.from("payments").insert({
             deal_id: deal.id,
             user_id: user.id,
@@ -152,7 +170,6 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
         if (otherOffers && otherOffers.length > 0) {
           const formalMessage = `The project "${projectTitle}" has been awarded to another architect. Thank you for submitting your proposal.`;
           for (const off of otherOffers) {
-            // Keep offer recorded, update status to declined
             await supabase.from("offers").update({ status: "declined" }).eq("id", off.id);
             await supabase.from("notifications").insert({
               user_id: off.agent_id,
@@ -192,48 +209,120 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
     await refreshDeal();
   }
 
-  async function cancelBeforePayment() {
+  // Initiate mutual cancellation request
+  async function initiateCancelRequest() {
     if (busy) return;
-    if (!window.confirm("Cancel this deal? Nothing has been paid yet.")) return;
+    if (!window.confirm(`Request to cancel this deal? ${otherName || "The other person"} will receive an offer to accept the cancellation, and the payment period will close as soon as they accept.`)) {
+      return;
+    }
     setBusy(true);
     setError("");
 
-    // 1. Try RPC first
+    const otherUserId = user.id === deal.owner_id ? deal.helper_id : deal.owner_id;
+
+    // 1. Try RPC request_deal_cancel
+    let rpcDone = false;
     try {
-      await supabase.rpc("cancel_unpaid_deal", { p_deal_id: deal.id });
+      const { error: rpcErr } = await supabase.rpc("request_deal_cancel", {
+        p_deal_id: deal.id,
+        p_reason: "Cancellation requested during payment awaiting period",
+      });
+      if (!rpcErr) rpcDone = true;
     } catch (_) {}
 
-    // 2. Direct fallback to ensure deal is cancelled
+    // 2. Fallback: direct insert into deal_requests
+    if (!rpcDone) {
+      try {
+        const { error: insErr } = await supabase.from("deal_requests").insert({
+          deal_id: deal.id,
+          requested_by: user.id,
+          kind: "cancel",
+          reason: "Cancellation requested during payment awaiting period",
+          status: "pending",
+        });
+        if (insErr) {
+          setError(insErr.message);
+          setBusy(false);
+          return;
+        }
+      } catch (err) {
+        setError(err.message || "Failed to submit cancellation request");
+        setBusy(false);
+        return;
+      }
+    }
+
+    // 3. Notify the other end
+    if (otherUserId) {
+      try {
+        const { data: proj } = await supabase.from("projects").select("title").eq("id", deal.project_id).maybeSingle();
+        const pTitle = proj?.title || "project";
+        await supabase.from("notifications").insert({
+          user_id: otherUserId,
+          message: `⚠️ ${user.display_name || "Partner"} has requested to cancel the deal for "${pTitle}". Please respond to accept or decline.`,
+          link: deal.thread_id ? `/messages/${deal.thread_id}` : "/messages",
+        });
+      } catch (_) {}
+    }
+
+    await loadRequests();
+    setBusy(false);
+  }
+
+  // Accept mutual cancellation offer: closes the awaiting payment period instantly!
+  async function acceptCancelRequest(requestId) {
+    if (busy || !requestId) return;
+    setBusy(true);
+    setError("");
+
+    // INSTANT CLOSE: Immediately update deal state so the payment awaiting box closes right away!
+    onDealChange({ ...deal, status: "cancelled", payment_status: "cancelled" });
+
+    // 1. Try RPC respond_deal_cancel
+    let rpcDone = false;
+    try {
+      const { error: rpcErr } = await supabase.rpc("respond_deal_cancel", {
+        p_request_id: requestId,
+        p_accept: true,
+      });
+      if (!rpcErr) rpcDone = true;
+    } catch (_) {}
+
+    // 2. Direct fallback on deal_requests
+    if (!rpcDone) {
+      try {
+        await supabase.from("deal_requests").update({
+          status: "accepted",
+          resolved_at: new Date().toISOString(),
+        }).eq("id", requestId);
+      } catch (_) {}
+    }
+
+    // 3. Update deal in DB
     try {
       await supabase.from("deals").update({
         status: "cancelled",
         payment_status: "cancelled",
       }).eq("id", deal.id);
-    } catch (err) {
-      console.warn("Direct deal cancel error:", err);
-    }
+    } catch (_) {}
 
-    // 3. Reactivate project to 'open' and notify other offerers (like C)
+    // 4. Reactivate project to 'open', mark helper offer declined, reset other offers to pending and notify other offerers (like C)
     if (deal.project_id) {
       try {
-        const { data: proj } = await supabase
-          .from("projects")
-          .select("title")
-          .eq("id", deal.project_id)
-          .maybeSingle();
+        const { data: proj } = await supabase.from("projects").select("title").eq("id", deal.project_id).maybeSingle();
         const projectTitle = proj?.title || "project";
 
-        // Reopen project
+        // Reopen project in feed & detail
         await supabase.from("projects").update({ status: "open" }).eq("id", deal.project_id);
 
-        // Mark cancelled helper's offer as declined
+        // Cancelled helper's offer becomes declined
         if (deal.helper_id) {
           await supabase.from("offers").update({ status: "declined" })
             .eq("project_id", deal.project_id)
             .eq("agent_id", deal.helper_id);
         }
 
-        // Reset other offers to pending and notify other agents (e.g. "C")
+        // Other offers become pending + notify them project is available again
         const { data: otherOffers } = await supabase
           .from("offers")
           .select("id, agent_id")
@@ -244,7 +333,6 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
           for (const off of otherOffers) {
             await supabase.from("offers").update({ status: "pending" }).eq("id", off.id);
 
-            // Find thread between owner and this agent so notif goes to chat
             const { data: th } = await supabase
               .from("threads")
               .select("id")
@@ -261,33 +349,72 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
           }
         }
 
-        // Notify the helper that the deal was cancelled
-        if (deal.helper_id) {
+        // Notify the requester that cancellation was accepted
+        const requesterId = pendingCancel?.requested_by || (user.id === deal.owner_id ? deal.helper_id : deal.owner_id);
+        if (requesterId) {
           await supabase.from("notifications").insert({
-            user_id: deal.helper_id,
-            message: `The client cancelled the pending deal for "${projectTitle}".`,
-            link: deal.thread_id ? `/messages/${deal.thread_id}` : `/projects/${deal.project_id}`,
+            user_id: requesterId,
+            message: `🚫 Deal cancellation was accepted for "${projectTitle}". The project has been reopened.`,
+            link: deal.thread_id ? `/messages/${deal.thread_id}` : "/messages",
           });
         }
-      } catch (cancelErr) {
-        console.warn("Failed to reset project and notify offerers:", cancelErr);
+      } catch (err) {
+        console.warn("Failed to reset project upon cancel:", err);
       }
     }
 
-    // 4. Post message into thread
+    // 5. Post message into thread
     if (deal.thread_id) {
       try {
         await supabase.from("messages").insert({
           thread_id: deal.thread_id,
           sender_id: user.id,
           project_id: deal.project_id,
-          content: `🚫 Deal was cancelled before payment. Project has been reopened for proposals.`,
+          content: `🚫 Deal cancellation accepted. Payment period closed and project has been reopened for proposals.`,
         });
       } catch (_) {}
     }
 
     setBusy(false);
-    await refreshDeal();
+  }
+
+  // Decline cancellation request
+  async function declineCancelRequest(requestId) {
+    if (busy || !requestId) return;
+    setBusy(true);
+    setError("");
+
+    try {
+      await supabase.from("deal_requests").update({
+        status: "declined",
+        resolved_at: new Date().toISOString(),
+      }).eq("id", requestId);
+    } catch (_) {}
+
+    const requesterId = pendingCancel?.requested_by;
+    if (requesterId) {
+      try {
+        await supabase.from("notifications").insert({
+          user_id: requesterId,
+          message: `${user.display_name || "Partner"} declined the cancellation request. The deal remains active.`,
+          link: deal.thread_id ? `/messages/${deal.thread_id}` : "/messages",
+        });
+      } catch (_) {}
+    }
+
+    await loadRequests();
+    setBusy(false);
+  }
+
+  // Withdraw cancellation request
+  async function withdrawCancelRequest(requestId) {
+    if (busy || !requestId) return;
+    setBusy(true);
+    try {
+      await supabase.from("deal_requests").delete().eq("id", requestId);
+    } catch (_) {}
+    await loadRequests();
+    setBusy(false);
   }
 
   async function copyNumber() {
@@ -295,13 +422,12 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
       await navigator.clipboard.writeText(bkashNumber);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
-    } catch (e) {
-      // clipboard may be blocked; the number is still shown on screen
-    }
+    } catch (e) {}
   }
 
   const waitingReview = deal.payment_status === "pending";
   const canSubmit = trx.length >= 8 && sender.length >= 11 && !busy;
+  const pendingCancel = requests.find((r) => r.kind === "cancel" && r.status === "pending");
 
   return (
     <div className="mt-4 border border-[var(--amber)] rounded-[4px] px-3 py-3 bg-surface space-y-3">
@@ -321,6 +447,60 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
         <p className="text-[12.5px] text-inksoft">
           We're checking your bKash payment{lastPayment?.trx_id ? ` (TrxID ${lastPayment.trx_id})` : ""}. You'll be notified as soon as it's confirmed.
         </p>
+      )}
+
+      {/* Cancellation Offer Received: other end can accept or decline */}
+      {pendingCancel && pendingCancel.requested_by !== user.id && (
+        <div className="border border-red-500/40 bg-red-500/10 rounded-[4px] p-3 space-y-2">
+          <div className="text-[13px] font-semibold text-ink flex items-center gap-1.5">
+            <span>⚠️</span>
+            <span>{otherName || "The other person"} requested to cancel this deal</span>
+          </div>
+          <p className="text-[12px] text-inksoft">
+            {otherName || "The other person"} has sent a cancellation offer. Accepting it will close the payment awaiting period immediately and reopen the project for proposals.
+          </p>
+          <div className="flex items-center gap-2 pt-1">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => acceptCancelRequest(pendingCancel.id)}
+              className="btn-press bg-red-600 text-white hover:bg-red-700 text-[12.5px] font-medium px-3.5 py-1.5 rounded-[4px] disabled:opacity-50"
+            >
+              {busy ? "Closing deal\u2026" : "Accept Cancellation"}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => declineCancelRequest(pendingCancel.id)}
+              className="btn-press border border-line text-ink text-[12.5px] px-3 py-1.5 rounded-[4px] disabled:opacity-50 hover:bg-paperdim"
+            >
+              Decline
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Cancellation Awaiting Response: requester sees waiting banner */}
+      {pendingCancel && pendingCancel.requested_by === user.id && (
+        <div className="border border-line rounded-[4px] p-3 bg-paperdim/70 space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-[12.5px] font-medium text-ink flex items-center gap-1.5">
+              <span>⏳</span>
+              <span>You requested to cancel this deal</span>
+            </div>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => withdrawCancelRequest(pendingCancel.id)}
+              className="text-[11.5px] text-inksoft hover:text-ink underline"
+            >
+              Withdraw
+            </button>
+          </div>
+          <p className="text-[12px] text-inksoft">
+            Waiting for {otherName || "the other person"} to accept the cancellation. Once accepted, this payment period will close immediately.
+          </p>
+        </div>
       )}
 
       {isOwner && !waitingReview && (
@@ -386,10 +566,21 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
         </>
       )}
 
-      {deal.payment_status === "unpaid" && (
-        <button type="button" onClick={cancelBeforePayment} className="text-[12px] text-inksoft hover:text-red-500 underline">
-          Cancel this deal (nothing has been paid)
-        </button>
+      {/* Cancellation trigger button (visible to both client and helper when no pending cancel exists) */}
+      {!pendingCancel && (
+        <div className="pt-2 border-t border-line/60 flex items-center justify-between">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={initiateCancelRequest}
+            className="text-[12px] text-inksoft hover:text-red-500 underline disabled:opacity-50"
+          >
+            Cancel this deal
+          </button>
+          <span className="text-[11px] text-inksoft">
+            Sends cancellation offer to {otherName || "partner"}
+          </span>
+        </div>
       )}
 
       {error && <p className="text-[12.5px] text-red-500">{error}</p>}

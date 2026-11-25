@@ -283,6 +283,9 @@ export default function DealPanel({ deal, user, supabase, otherName, onMarkCompl
     }
 
     if (accept) {
+      // INSTANT CLOSE: optimistically update deal state so the deal/payment box closes immediately
+      onDealChange({ ...deal, status: "cancelled", payment_status: "cancelled" });
+
       // 3. Cancel the deal
       try {
         await supabase.from("deals").update({
