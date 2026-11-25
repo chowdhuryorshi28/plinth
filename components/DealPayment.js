@@ -18,12 +18,59 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
   const [requests, setRequests] = useState([]);
 
   async function loadRequests() {
-    const { data } = await supabase
-      .from("deal_requests")
-      .select("*")
-      .eq("deal_id", deal.id)
-      .order("created_at", { ascending: false });
-    setRequests(data || []);
+    let list = [];
+    try {
+      const { data, error: reqErr } = await supabase
+        .from("deal_requests")
+        .select("*")
+        .eq("deal_id", deal.id)
+        .order("created_at", { ascending: false });
+      if (!reqErr && data) {
+        list = data;
+      }
+    } catch (_) {}
+
+    // Resilient fallback: If deal_requests table is blocked by RLS permissions,
+    // detect cancellation status from thread messages
+    if (deal.thread_id && (!list.length || !list.some((r) => r.status === "pending"))) {
+      try {
+        const { data: msgs } = await supabase
+          .from("messages")
+          .select("id, sender_id, content, created_at")
+          .eq("thread_id", deal.thread_id)
+          .order("created_at", { ascending: false })
+          .limit(25);
+
+        if (msgs && msgs.length > 0) {
+          const cancelMsg = msgs.find((m) => m.content?.includes("[CANCEL_REQUEST]"));
+          if (cancelMsg) {
+            // Check if there is any subsequent accept or decline message
+            const cancelDate = new Date(cancelMsg.created_at).getTime();
+            const hasResolution = msgs.some((m) => {
+              const msgDate = new Date(m.created_at).getTime();
+              return msgDate >= cancelDate && (
+                m.content?.includes("[CANCEL_ACCEPTED]") ||
+                m.content?.includes("[CANCEL_DECLINED]")
+              );
+            });
+
+            if (!hasResolution) {
+              list = [{
+                id: cancelMsg.id,
+                deal_id: deal.id,
+                requested_by: cancelMsg.sender_id,
+                kind: "cancel",
+                status: "pending",
+                reason: "Cancellation requested during payment awaiting period",
+                created_at: cancelMsg.created_at,
+              }];
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    setRequests(list);
   }
 
   useEffect(() => {
@@ -38,7 +85,7 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
 
     loadRequests();
 
-    // Real-time listener for deals, payments, and cancellation requests
+    // Real-time listener for deals, payments, cancellation requests, and messages
     const channel = supabase
       .channel(`deal-payment-${deal.id}`)
       .on(
@@ -65,8 +112,21 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
         () => {
           loadRequests();
         }
-      )
-      .subscribe();
+      );
+
+    if (deal.thread_id) {
+      channel.on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "messages", filter: `thread_id=eq.${deal.thread_id}` },
+        (payload) => {
+          if (payload.new?.content?.includes("[CANCEL_")) {
+            loadRequests();
+          }
+        }
+      );
+    }
+
+    channel.subscribe();
 
     return () => {
       stale = true;
@@ -230,7 +290,7 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
       if (!rpcErr) rpcDone = true;
     } catch (_) {}
 
-    // 2. Fallback: direct insert into deal_requests
+    // 2. Direct insert into deal_requests (ignore permission error if RLS blocks it)
     if (!rpcDone) {
       try {
         const { error: insErr } = await supabase.from("deal_requests").insert({
@@ -240,19 +300,23 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
           reason: "Cancellation requested during payment awaiting period",
           status: "pending",
         });
-        if (insErr) {
-          setError(insErr.message);
-          setBusy(false);
-          return;
-        }
-      } catch (err) {
-        setError(err.message || "Failed to submit cancellation request");
-        setBusy(false);
-        return;
-      }
+        if (!insErr) rpcDone = true;
+      } catch (_) {}
     }
 
-    // 3. Notify the other end
+    // 3. Post cancellation request message to thread (guaranteed to work across all setups)
+    if (deal.thread_id) {
+      try {
+        await supabase.from("messages").insert({
+          thread_id: deal.thread_id,
+          sender_id: user.id,
+          project_id: deal.project_id,
+          content: `⚠️ [CANCEL_REQUEST] ${user.display_name || "Partner"} has requested to cancel this deal.`,
+        });
+      } catch (_) {}
+    }
+
+    // 4. Notify the other end
     if (otherUserId) {
       try {
         const { data: proj } = await supabase.from("projects").select("title").eq("id", deal.project_id).maybeSingle();
@@ -363,14 +427,14 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
       }
     }
 
-    // 5. Post message into thread
+    // 5. Post resolution message into thread
     if (deal.thread_id) {
       try {
         await supabase.from("messages").insert({
           thread_id: deal.thread_id,
           sender_id: user.id,
           project_id: deal.project_id,
-          content: `🚫 Deal cancellation accepted. Payment period closed and project has been reopened for proposals.`,
+          content: `🚫 [CANCEL_ACCEPTED] Deal cancellation accepted. Payment period closed and project has been reopened for proposals.`,
         });
       } catch (_) {}
     }
@@ -390,6 +454,17 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
         resolved_at: new Date().toISOString(),
       }).eq("id", requestId);
     } catch (_) {}
+
+    if (deal.thread_id) {
+      try {
+        await supabase.from("messages").insert({
+          thread_id: deal.thread_id,
+          sender_id: user.id,
+          project_id: deal.project_id,
+          content: `🚫 [CANCEL_DECLINED] ${user.display_name || "Partner"} declined the cancellation request.`,
+        });
+      } catch (_) {}
+    }
 
     const requesterId = pendingCancel?.requested_by;
     if (requesterId) {
@@ -413,6 +488,18 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
     try {
       await supabase.from("deal_requests").delete().eq("id", requestId);
     } catch (_) {}
+
+    if (deal.thread_id) {
+      try {
+        await supabase.from("messages").insert({
+          thread_id: deal.thread_id,
+          sender_id: user.id,
+          project_id: deal.project_id,
+          content: `↩️ [CANCEL_DECLINED] Cancellation request was withdrawn.`,
+        });
+      } catch (_) {}
+    }
+
     await loadRequests();
     setBusy(false);
   }

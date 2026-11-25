@@ -415,7 +415,43 @@ $$;
 
 GRANT EXECUTE ON FUNCTION cancel_unpaid_deal(uuid) TO authenticated;
 
--- Deal cancellation request RPC
+-- ── deal_requests table (created at top level, not inside RPC) ─
+CREATE TABLE IF NOT EXISTS deal_requests (
+  id           uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  deal_id      uuid        NOT NULL REFERENCES deals(id) ON DELETE CASCADE,
+  requested_by uuid        REFERENCES profiles(id),
+  kind         text        NOT NULL,
+  reason       text        NOT NULL DEFAULT '',
+  status       text        NOT NULL DEFAULT 'pending',
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  resolved_at  timestamptz
+);
+
+GRANT ALL ON TABLE deal_requests TO authenticated, service_role;
+GRANT SELECT ON TABLE deal_requests TO anon;
+
+ALTER TABLE deal_requests ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "deal_requests_all" ON deal_requests;
+DROP POLICY IF EXISTS "deal_requests_participants" ON deal_requests;
+CREATE POLICY "deal_requests_participants" ON deal_requests
+  FOR ALL TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM deals
+      WHERE deals.id = deal_requests.deal_id
+        AND (deals.owner_id = auth.uid() OR deals.helper_id = auth.uid())
+    )
+  )
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM deals
+      WHERE deals.id = deal_requests.deal_id
+        AND (deals.owner_id = auth.uid() OR deals.helper_id = auth.uid())
+    )
+  );
+
+-- Deal cancellation request RPC (no DDL inside — table created above)
 CREATE OR REPLACE FUNCTION request_deal_cancel(p_deal_id uuid, p_reason text)
 RETURNS boolean
 LANGUAGE plpgsql
@@ -438,18 +474,12 @@ BEGIN
     RAISE EXCEPTION 'Unauthorized';
   END IF;
 
-  -- Create table if it does not exist
-  CREATE TABLE IF NOT EXISTS deal_requests (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    deal_id uuid REFERENCES deals(id) ON DELETE CASCADE,
-    requested_by uuid REFERENCES profiles(id),
-    kind text NOT NULL,
-    reason text NOT NULL,
-    status text NOT NULL DEFAULT 'pending',
-    created_at timestamptz DEFAULT now(),
-    resolved_at timestamptz
-  );
+  -- Cancel any existing pending request first (idempotent)
+  UPDATE deal_requests
+  SET status = 'withdrawn', resolved_at = now()
+  WHERE deal_id = p_deal_id AND status = 'pending';
 
+  -- Insert the new cancellation request
   INSERT INTO deal_requests (deal_id, requested_by, kind, reason, status)
   VALUES (p_deal_id, auth.uid(), 'cancel', trim(p_reason), 'pending');
 
