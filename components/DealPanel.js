@@ -121,7 +121,29 @@ export default function DealPanel({ deal, user, supabase, otherName, onMarkCompl
   useEffect(() => {
     loadRequests();
     const t = setInterval(loadRequests, 6000);
-    return () => clearInterval(t);
+    const channel = supabase
+      .channel(`deal-panel-${deal.id}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "deal_requests", filter: `deal_id=eq.${deal.id}` },
+        () => {
+          loadRequests();
+          refreshDeal();
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "deals", filter: `id=eq.${deal.id}` },
+        (payload) => {
+          if (payload.new) onDealChange(payload.new);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      clearInterval(t);
+      supabase.removeChannel(channel);
+    };
   }, [deal.id, deal.status]);
 
   useEffect(() => {
@@ -178,17 +200,59 @@ export default function DealPanel({ deal, user, supabase, otherName, onMarkCompl
     if (mode === "dispute" ? reason.trim().length < 20 : !reason.trim()) return;
     setBusy(true);
     setError("");
+    const cleanReason = reason.trim();
     const fn = mode === "dispute" ? "raise_deal_dispute" : "request_deal_cancel";
-    const { error: rpcError } = await supabase.rpc(fn, { p_deal_id: deal.id, p_reason: reason.trim() });
-    setBusy(false);
-    if (rpcError) { setError(rpcError.message); return; }
-    // Notify admins of dispute or cancellation request
+    
+    // 1. Try RPC
+    let success = false;
+    try {
+      const { error: rpcError } = await supabase.rpc(fn, { p_deal_id: deal.id, p_reason: cleanReason });
+      if (!rpcError) success = true;
+    } catch (_) {}
+
+    // 2. Direct fallback insert into deal_requests if RPC not available
+    if (!success) {
+      try {
+        const { error: insErr } = await supabase.from("deal_requests").insert({
+          deal_id: deal.id,
+          requested_by: user.id,
+          kind: mode,
+          reason: cleanReason,
+          status: "pending",
+        });
+        if (insErr) {
+          console.warn("Direct deal_requests insert error:", insErr.message);
+        } else {
+          success = true;
+        }
+      } catch (err) {
+        console.warn("Direct deal_requests insert exception:", err);
+      }
+    }
+
+    // 3. Notify the other party in chat
+    const otherUserId = user.id === deal.owner_id ? deal.helper_id : deal.owner_id;
+    if (otherUserId) {
+      try {
+        await supabase.from("notifications").insert({
+          user_id: otherUserId,
+          message: mode === "dispute"
+            ? `🚨 Dispute raised on deal for "${project?.title || "project"}": "${cleanReason.slice(0, 60)}"`
+            : `⚠️ Cancellation requested on deal for "${project?.title || "project"}": "${cleanReason.slice(0, 60)}"`,
+          link: deal.thread_id ? `/messages/${deal.thread_id}` : "/messages",
+        });
+      } catch (_) {}
+    }
+
+    // 4. Notify admins of dispute or cancellation request
     notifyAdmins(supabase, {
       message: mode === "dispute"
-        ? `🚨 Dispute raised on deal for "${deal.project?.title || "project"}": "${reason.trim().slice(0, 60)}"`
-        : `⚠️ Cancellation requested on deal for "${deal.project?.title || "project"}": "${reason.trim().slice(0, 60)}"`,
+        ? `🚨 Dispute raised on deal for "${project?.title || "project"}": "${cleanReason.slice(0, 60)}"`
+        : `⚠️ Cancellation requested on deal for "${project?.title || "project"}": "${cleanReason.slice(0, 60)}"`,
       link: "/admin/disputes",
     }).then(() => {});
+
+    setBusy(false);
     setMode(null);
     setReason("");
     await loadRequests();
@@ -199,15 +263,124 @@ export default function DealPanel({ deal, user, supabase, otherName, onMarkCompl
     if (busy) return;
     setBusy(true);
     setError("");
-    const { error: rpcError } = await supabase.rpc("respond_deal_cancel", { p_request_id: requestId, p_accept: accept });
-    setBusy(false);
-    if (rpcError) { setError(rpcError.message); return; }
+
+    // 1. Try RPC
+    let rpcDone = false;
+    try {
+      const { error: rpcError } = await supabase.rpc("respond_deal_cancel", { p_request_id: requestId, p_accept: accept });
+      if (!rpcError) rpcDone = true;
+    } catch (_) {}
+
+    // 2. Direct fallback if RPC fails or is missing
+    if (!rpcDone) {
+      try {
+        await supabase.from("deal_requests").update({
+          status: accept ? "accepted" : "declined",
+        }).eq("id", requestId);
+      } catch (e) {
+        console.warn("Direct request update error:", e);
+      }
+    }
+
     if (accept) {
+      // 3. Cancel the deal
+      try {
+        await supabase.from("deals").update({
+          status: "cancelled",
+          payment_status: "cancelled",
+        }).eq("id", deal.id);
+      } catch (_) {}
+
+      // 4. Reactivate project to 'open' and notify other offerers (like C)
+      if (deal.project_id) {
+        try {
+          const projectTitle = project?.title || "project";
+
+          // Reopen project in feed & detail
+          await supabase.from("projects").update({ status: "open" }).eq("id", deal.project_id);
+
+          // Mark cancelled helper's offer as declined
+          if (deal.helper_id) {
+            await supabase.from("offers").update({ status: "declined" })
+              .eq("project_id", deal.project_id)
+              .eq("agent_id", deal.helper_id);
+          }
+
+          // Reset other offers to pending and notify other agents (e.g. "C")
+          const { data: otherOffers } = await supabase
+            .from("offers")
+            .select("id, agent_id")
+            .eq("project_id", deal.project_id)
+            .neq("agent_id", deal.helper_id || "");
+
+          if (otherOffers && otherOffers.length > 0) {
+            for (const off of otherOffers) {
+              await supabase.from("offers").update({ status: "pending" }).eq("id", off.id);
+
+              const { data: th } = await supabase
+                .from("threads")
+                .select("id")
+                .or(`and(owner_id.eq.${deal.owner_id},helper_id.eq.${off.agent_id}),and(owner_id.eq.${off.agent_id},helper_id.eq.${deal.owner_id})`)
+                .maybeSingle();
+
+              const notifLink = th?.id ? `/messages/${th.id}` : `/projects/${deal.project_id}`;
+
+              await supabase.from("notifications").insert({
+                user_id: off.agent_id,
+                message: `📢 The project "${projectTitle}" is available again for proposals. You can review your offer or continue the conversation.`,
+                link: notifLink,
+              });
+            }
+          }
+        } catch (reactivateErr) {
+          console.warn("Failed to reactivate project upon cancel:", reactivateErr);
+        }
+      }
+
+      // 5. Notify the other party
+      const otherUserId = user.id === deal.owner_id ? deal.helper_id : deal.owner_id;
+      if (otherUserId) {
+        try {
+          await supabase.from("notifications").insert({
+            user_id: otherUserId,
+            message: `🚫 Deal cancellation was accepted for "${project?.title || "project"}". The project has been reopened.`,
+            link: deal.thread_id ? `/messages/${deal.thread_id}` : "/messages",
+          });
+        } catch (_) {}
+      }
+
+      // 6. Insert message into thread
+      if (deal.thread_id) {
+        try {
+          await supabase.from("messages").insert({
+            thread_id: deal.thread_id,
+            sender_id: user.id,
+            project_id: deal.project_id,
+            content: `🚫 Deal cancellation accepted. Project has been reopened for proposals.`,
+          });
+        } catch (_) {}
+      }
+
+      // 7. Notify admins
       notifyAdmins(supabase, {
-        message: `🚫 Deal cancellation accepted for "${deal.project?.title || "project"}".`,
+        message: `🚫 Deal cancellation accepted for "${project?.title || "project"}".`,
         link: "/admin/disputes",
       }).then(() => {});
+    } else {
+      // Cancellation was declined
+      const otherUserId = user.id === deal.owner_id ? deal.helper_id : deal.owner_id;
+      if (otherUserId) {
+        try {
+          await supabase.from("notifications").insert({
+            user_id: otherUserId,
+            message: `Cancellation request was declined for "${project?.title || "project"}". The deal remains active.`,
+            link: deal.thread_id ? `/messages/${deal.thread_id}` : "/messages",
+          });
+        } catch (_) {}
+      }
     }
+
+    setBusy(false);
     await loadRequests();
     await refreshDeal();
   }

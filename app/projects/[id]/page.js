@@ -232,7 +232,29 @@ export default function ProjectDetailPage() {
     }
 
     loadProject();
-    return () => { cancelled = true; };
+
+    const channel = supabase
+      .channel(`project-detail-${id}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "projects", filter: `id=eq.${id}` },
+        () => {
+          if (!cancelled) loadProject();
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "offers", filter: `project_id=eq.${id}` },
+        () => {
+          if (!cancelled) fetchInterestedAgents();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      cancelled = true;
+      supabase.removeChannel(channel);
+    };
   }, [id]);
 
   useEffect(() => {
@@ -1356,13 +1378,33 @@ function OffersList({ project, router, supabase, activeOffer, pinnedOfferId, onH
 
   useEffect(() => {
     if (!user || user.id !== project.owner_id) return;
-    supabase
-      .from("offers")
-      .select("*, profiles(id, display_name, avatar_url, rating_sum, rating_count, specialty, agent_code, bio, skills, completed_count, email_verified)")
-      .eq("project_id", project.id)
-      .order("created_at", { ascending: false })
-      .then(({ data }) => setOffers(data || []));
-  }, [user]);
+
+    function loadOffers() {
+      supabase
+        .from("offers")
+        .select("*, profiles(id, display_name, avatar_url, rating_sum, rating_count, specialty, agent_code, bio, skills, completed_count, email_verified)")
+        .eq("project_id", project.id)
+        .order("created_at", { ascending: false })
+        .then(({ data }) => setOffers(data || []));
+    }
+
+    loadOffers();
+
+    const channel = supabase
+      .channel(`offers-list-${project.id}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "offers", filter: `project_id=eq.${project.id}` },
+        () => {
+          loadOffers();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [user, project.id]);
 
   if (!user || user.id !== project.owner_id) return null;
   if (offers.length === 0) return null;

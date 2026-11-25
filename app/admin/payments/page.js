@@ -48,6 +48,21 @@ export default function AdminPaymentsPage() {
       setAllowed(ok);
       if (ok) load();
     });
+
+    const ch = supabase
+      .channel("admin-payments-live")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "payments" },
+        () => {
+          load();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(ch);
+    };
   }, []);
 
   async function copy(id, text) {

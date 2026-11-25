@@ -98,6 +98,21 @@ export default function AdminVerificationsPage() {
         loadData();
       }
     });
+
+    const ch = supabase
+      .channel("admin-verifications-live")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "profile_verifications" },
+        () => {
+          loadData();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(ch);
+    };
   }, []);
 
   async function handleConfirmAction() {

@@ -445,7 +445,22 @@ export default function FeedPage() {
       setLoading(false);
     }
     load();
-    return () => { cancelled = true; };
+
+    const channel = supabase
+      .channel("public-feed-projects")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "projects" },
+        () => {
+          if (!cancelled) load();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      cancelled = true;
+      supabase.removeChannel(channel);
+    };
   }, []);
 
   const filtered = useMemo(() => projects.filter((p) => {

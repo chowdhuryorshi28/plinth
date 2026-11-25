@@ -336,10 +336,11 @@ BEGIN
     RAISE EXCEPTION 'This deal has already been paid and completed';
   END IF;
 
-  -- Record payment
-  INSERT INTO payments (deal_id, payer_id, payee_id, amount, trx_id, sender_number, status)
+  -- Record payment (including user_id to satisfy NOT NULL constraints)
+  INSERT INTO payments (deal_id, user_id, payer_id, payee_id, amount, trx_id, sender_number, status)
   VALUES (
     p_deal_id,
+    v_deal.owner_id,
     v_deal.owner_id,
     v_deal.helper_id,
     v_deal.amount,
@@ -358,8 +359,8 @@ BEGIN
   RETURN to_jsonb(v_payment);
 EXCEPTION WHEN OTHERS THEN
   BEGIN
-    INSERT INTO payments (deal_id, amount, trx_id, status)
-    VALUES (p_deal_id, v_deal.amount, trim(p_trx_id), 'pending')
+    INSERT INTO payments (deal_id, user_id, amount, trx_id, status)
+    VALUES (p_deal_id, v_deal.owner_id, v_deal.amount, trim(p_trx_id), 'pending')
     RETURNING * INTO v_payment;
 
     UPDATE deals SET payment_status = 'pending' WHERE id = p_deal_id;
@@ -379,19 +380,178 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
+DECLARE
+  v_deal record;
 BEGIN
   IF auth.uid() IS NULL THEN
     RAISE EXCEPTION 'Not authenticated';
   END IF;
 
+  SELECT * INTO v_deal FROM deals WHERE id = p_deal_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Deal not found';
+  END IF;
+
+  IF auth.uid() != v_deal.owner_id AND auth.uid() != v_deal.helper_id THEN
+    RAISE EXCEPTION 'Unauthorized';
+  END IF;
+
   UPDATE deals
   SET status = 'cancelled', payment_status = 'cancelled'
-  WHERE id = p_deal_id
-    AND (owner_id = auth.uid() OR helper_id = auth.uid())
-    AND payment_status != 'paid';
+  WHERE id = p_deal_id AND payment_status != 'paid';
+
+  -- Reopen project so other agents can be accepted and work continues
+  IF v_deal.project_id IS NOT NULL THEN
+    UPDATE projects SET status = 'open' WHERE id = v_deal.project_id;
+    -- Mark cancelled helper offer as declined
+    UPDATE offers SET status = 'declined' WHERE project_id = v_deal.project_id AND agent_id = v_deal.helper_id;
+    -- Reopen any other offers to pending
+    UPDATE offers SET status = 'pending' WHERE project_id = v_deal.project_id AND agent_id != v_deal.helper_id;
+  END IF;
 
   RETURN true;
 END;
 $$;
 
 GRANT EXECUTE ON FUNCTION cancel_unpaid_deal(uuid) TO authenticated;
+
+-- Deal cancellation request RPC
+CREATE OR REPLACE FUNCTION request_deal_cancel(p_deal_id uuid, p_reason text)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_deal record;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated';
+  END IF;
+
+  SELECT * INTO v_deal FROM deals WHERE id = p_deal_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Deal not found';
+  END IF;
+
+  IF auth.uid() != v_deal.owner_id AND auth.uid() != v_deal.helper_id THEN
+    RAISE EXCEPTION 'Unauthorized';
+  END IF;
+
+  -- Create table if it does not exist
+  CREATE TABLE IF NOT EXISTS deal_requests (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    deal_id uuid REFERENCES deals(id) ON DELETE CASCADE,
+    requested_by uuid REFERENCES profiles(id),
+    kind text NOT NULL,
+    reason text NOT NULL,
+    status text NOT NULL DEFAULT 'pending',
+    created_at timestamptz DEFAULT now(),
+    resolved_at timestamptz
+  );
+
+  INSERT INTO deal_requests (deal_id, requested_by, kind, reason, status)
+  VALUES (p_deal_id, auth.uid(), 'cancel', trim(p_reason), 'pending');
+
+  RETURN true;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION request_deal_cancel(uuid, text) TO authenticated;
+
+-- Deal cancellation response RPC
+CREATE OR REPLACE FUNCTION respond_deal_cancel(p_request_id uuid, p_accept boolean)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_req record;
+  v_deal record;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated';
+  END IF;
+
+  SELECT * INTO v_req FROM deal_requests WHERE id = p_request_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Request not found';
+  END IF;
+
+  SELECT * INTO v_deal FROM deals WHERE id = v_req.deal_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Deal not found';
+  END IF;
+
+  -- Must be the OTHER participant responding
+  IF auth.uid() = v_req.requested_by THEN
+    RAISE EXCEPTION 'Cannot respond to your own cancellation request';
+  END IF;
+
+  IF auth.uid() != v_deal.owner_id AND auth.uid() != v_deal.helper_id THEN
+    RAISE EXCEPTION 'Unauthorized';
+  END IF;
+
+  UPDATE deal_requests
+  SET status = CASE WHEN p_accept THEN 'accepted' ELSE 'declined' END,
+      resolved_at = now()
+  WHERE id = p_request_id;
+
+  IF p_accept THEN
+    UPDATE deals
+    SET status = 'cancelled', payment_status = 'cancelled'
+    WHERE id = v_deal.id;
+
+    -- Reopen project so other agents can propose and chat
+    IF v_deal.project_id IS NOT NULL THEN
+      UPDATE projects SET status = 'open' WHERE id = v_deal.project_id;
+      UPDATE offers SET status = 'declined' WHERE project_id = v_deal.project_id AND agent_id = v_deal.helper_id;
+      UPDATE offers SET status = 'pending' WHERE project_id = v_deal.project_id AND agent_id != v_deal.helper_id;
+    END IF;
+  END IF;
+
+  RETURN true;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION respond_deal_cancel(uuid, boolean) TO authenticated;
+
+-- Notify platform admins RPC
+CREATE OR REPLACE FUNCTION notify_platform_admins(p_message text, p_link text DEFAULT '/admin')
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+  v_admin_id uuid;
+BEGIN
+  -- 1. Notify admins by email in auth.users
+  FOR v_admin_id IN
+    SELECT id FROM auth.users WHERE lower(email) IN ('screwedone7@gmail.com', '2109026.doa.ruet@gmail.com')
+  LOOP
+    INSERT INTO public.notifications (user_id, message, link)
+    VALUES (v_admin_id, p_message, p_link);
+  END LOOP;
+
+  -- 2. Notify admins by agent_code or display_name in profiles
+  FOR v_admin_id IN
+    SELECT id FROM public.profiles
+    WHERE agent_code ILIKE 'AG-ADMIN%'
+       OR display_name ILIKE '%admin%'
+  LOOP
+    IF NOT EXISTS (
+      SELECT 1 FROM public.notifications
+      WHERE user_id = v_admin_id AND message = p_message AND created_at > now() - interval '15 seconds'
+    ) THEN
+      INSERT INTO public.notifications (user_id, message, link)
+      VALUES (v_admin_id, p_message, p_link);
+    END IF;
+  END LOOP;
+
+  RETURN true;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION notify_platform_admins(text, text) TO authenticated, anon;

@@ -190,14 +190,50 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
           }
           if (payload.new.content?.startsWith("💼")) {
             // Partner updated the offer, reload offers for cards
+            const otherAgentId = thread.owner_id === user.id ? thread.helper_id : thread.owner_id;
             const pids = [...new Set(messages.concat(payload.new).filter((m) => m.project_id).map((m) => m.project_id))];
             pids.forEach(async (pid) => {
-              const { data: updatedOffer } = await supabase.from("offers").select("*").eq("project_id", pid).maybeSingle();
+              const { data: updatedOffer } = await supabase
+                .from("offers")
+                .select("*")
+                .eq("project_id", pid)
+                .eq("agent_id", otherAgentId)
+                .maybeSingle();
               if (updatedOffer) {
                 setProjectCards((cur) => cur[pid] ? { ...cur, [pid]: { ...cur[pid], offer: updatedOffer } } : cur);
               }
             });
           }
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "deals" },
+        (payload) => {
+          if (payload.new?.thread_id === thread.id || payload.old?.thread_id === thread.id) {
+            loadDeal();
+          }
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "offers" },
+        (payload) => {
+          const changed = payload.new || payload.old;
+          if (changed?.project_id) {
+            const pid = changed.project_id;
+            const otherAgentId = thread.owner_id === user.id ? thread.helper_id : thread.owner_id;
+            if (changed.agent_id === otherAgentId) {
+              setProjectCards((cur) => cur[pid] ? { ...cur, [pid]: { ...cur[pid], offer: payload.new || null } } : cur);
+            }
+          }
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "deal_requests" },
+        () => {
+          loadDeal();
         }
       )
       .on("broadcast", { event: "typing" }, ({ payload }) => {
@@ -478,7 +514,11 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
     await supabase.from("projects").update({ budget: finalAmount }).eq("id", card.id);
 
     try {
-      await supabase.from("offers").update({ status: "accepted" }).eq("project_id", card.id);
+      if (card.offer?.id) {
+        await supabase.from("offers").update({ status: "accepted" }).eq("id", card.offer.id);
+      } else {
+        await supabase.from("offers").update({ status: "accepted" }).eq("project_id", card.id).eq("agent_id", helperId);
+      }
     } catch (_) {}
     setProjectCards((cur) => ({
       ...cur,

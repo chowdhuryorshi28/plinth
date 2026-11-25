@@ -220,10 +220,14 @@ export default function NidVerificationManager({
       }
 
       // In-app notification for administrators
-      notifyAdmins(supabase, {
-        message: `🪪 Action required: New ${cardType === "student_id" ? "Student ID" : "National ID"} submitted by ${profile?.display_name || user.email || "Agent"} for verification.`,
-        link: "/admin/verifications",
-      }).then(() => {});
+      try {
+        await notifyAdmins(supabase, {
+          message: `🪪 Action required: New ${cardType === "student_id" ? "Student ID" : "National ID"} submitted by ${profile?.display_name || user.email || "Agent"} for verification.`,
+          link: "/admin/verifications",
+        });
+      } catch (adminNotifErr) {
+        console.warn("notifyAdmins error:", adminNotifErr);
+      }
 
       // Send email notification (non-blocking)
       try {
