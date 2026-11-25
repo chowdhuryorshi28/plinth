@@ -45,6 +45,7 @@ CREATE POLICY "deal_requests_participants" ON deal_requests
   );
 
 -- 5. Update request_deal_cancel RPC — remove inline DDL, just insert
+DROP FUNCTION IF EXISTS request_deal_cancel(uuid, text);
 CREATE OR REPLACE FUNCTION request_deal_cancel(p_deal_id uuid, p_reason text)
 RETURNS boolean
 LANGUAGE plpgsql
@@ -83,6 +84,7 @@ $$;
 GRANT EXECUTE ON FUNCTION request_deal_cancel(uuid, text) TO authenticated;
 
 -- 6. Update respond_deal_cancel RPC as well (clean version)
+DROP FUNCTION IF EXISTS respond_deal_cancel(uuid, boolean);
 CREATE OR REPLACE FUNCTION respond_deal_cancel(p_request_id uuid, p_accept boolean)
 RETURNS boolean
 LANGUAGE plpgsql

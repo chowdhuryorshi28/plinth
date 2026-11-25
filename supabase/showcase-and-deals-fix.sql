@@ -452,6 +452,7 @@ CREATE POLICY "deal_requests_participants" ON deal_requests
   );
 
 -- Deal cancellation request RPC (no DDL inside — table created above)
+DROP FUNCTION IF EXISTS request_deal_cancel(uuid, text);
 CREATE OR REPLACE FUNCTION request_deal_cancel(p_deal_id uuid, p_reason text)
 RETURNS boolean
 LANGUAGE plpgsql
