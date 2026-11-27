@@ -67,12 +67,70 @@ export default function DealPanel({ deal, user, supabase, otherName, onMarkCompl
   const [catalogOptions, setCatalogOptions] = useState([]);
 
   async function loadRequests() {
-    const { data } = await supabase
-      .from("deal_requests")
-      .select("*")
-      .eq("deal_id", deal.id)
-      .order("created_at", { ascending: false });
-    setRequests(data || []);
+    let list = [];
+    let isCancelled = false;
+    try {
+      const { data, error: reqErr } = await supabase
+        .from("deal_requests")
+        .select("*")
+        .eq("deal_id", deal.id)
+        .order("created_at", { ascending: false });
+      if (!reqErr && data) {
+        list = data;
+        if (data.some((r) => r.kind === "cancel" && r.status === "accepted")) {
+          isCancelled = true;
+        }
+      }
+    } catch (_) {}
+
+    if (deal.thread_id && (!list.length || !list.some((r) => r.status === "pending"))) {
+      try {
+        const { data: msgs } = await supabase
+          .from("messages")
+          .select("id, sender_id, content, created_at")
+          .eq("thread_id", deal.thread_id)
+          .order("created_at", { ascending: false })
+          .limit(25);
+
+        if (msgs && msgs.length > 0) {
+          const cancelMsg = msgs.find((m) => m.content?.includes("[CANCEL_REQUEST]"));
+          if (cancelMsg) {
+            const cancelDate = new Date(cancelMsg.created_at).getTime();
+            const acceptedAfter = msgs.some((m) => {
+              const msgDate = new Date(m.created_at).getTime();
+              return msgDate >= cancelDate && m.content?.includes("[CANCEL_ACCEPTED]");
+            });
+            const declinedAfter = msgs.some((m) => {
+              const msgDate = new Date(m.created_at).getTime();
+              return msgDate >= cancelDate && m.content?.includes("[CANCEL_DECLINED]");
+            });
+
+            if (acceptedAfter) {
+              isCancelled = true;
+            } else if (!declinedAfter) {
+              list = [{
+                id: cancelMsg.id,
+                deal_id: deal.id,
+                requested_by: cancelMsg.sender_id,
+                kind: "cancel",
+                status: "pending",
+                reason: "Cancellation requested",
+                created_at: cancelMsg.created_at,
+              }];
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    setRequests(list);
+    if (isCancelled && deal.status !== "cancelled") {
+      onDealChange({
+        ...deal,
+        status: "cancelled",
+        payment_status: deal.payment_status === "paid" ? "refunded" : "cancelled",
+      });
+    }
   }
 
   async function refreshDeal() {
@@ -137,8 +195,29 @@ export default function DealPanel({ deal, user, supabase, otherName, onMarkCompl
         (payload) => {
           if (payload.new) onDealChange(payload.new);
         }
-      )
-      .subscribe();
+      );
+
+    if (deal.thread_id) {
+      channel.on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "messages", filter: `thread_id=eq.${deal.thread_id}` },
+        (payload) => {
+          const content = payload.new?.content || "";
+          if (content.includes("[CANCEL_ACCEPTED]")) {
+            onDealChange({
+              ...deal,
+              status: "cancelled",
+              payment_status: deal.payment_status === "paid" ? "refunded" : "cancelled",
+            });
+            loadRequests();
+          } else if (content.includes("[CANCEL_")) {
+            loadRequests();
+          }
+        }
+      );
+    }
+
+    channel.subscribe();
 
     return () => {
       clearInterval(t);
@@ -230,7 +309,19 @@ export default function DealPanel({ deal, user, supabase, otherName, onMarkCompl
       }
     }
 
-    // 3. Notify the other party in chat
+    // 3. Post message signal for cancel requests as guaranteed fallback
+    if (mode === "cancel" && deal.thread_id) {
+      try {
+        await supabase.from("messages").insert({
+          thread_id: deal.thread_id,
+          sender_id: user.id,
+          project_id: deal.project_id,
+          content: `⚠️ [CANCEL_REQUEST] Requested to cancel this deal: "${cleanReason}"`,
+        });
+      } catch (_) {}
+    }
+
+    // 4. Notify the other party in chat
     const otherUserId = user.id === deal.owner_id ? deal.helper_id : deal.owner_id;
     if (otherUserId) {
       try {
@@ -283,16 +374,51 @@ export default function DealPanel({ deal, user, supabase, otherName, onMarkCompl
     }
 
     if (accept) {
+      const wasPaid = deal.payment_status === "paid";
       // INSTANT CLOSE: optimistically update deal state so the deal/payment box closes immediately
-      onDealChange({ ...deal, status: "cancelled", payment_status: "cancelled" });
+      onDealChange({ ...deal, status: "cancelled", payment_status: wasPaid ? "refunded" : "cancelled" });
 
-      // 3. Cancel the deal
-      try {
-        await supabase.from("deals").update({
-          status: "cancelled",
-          payment_status: "cancelled",
-        }).eq("id", deal.id);
-      } catch (_) {}
+      // 3. Cancel the deal (use SECURITY DEFINER RPC for unpaid deals so projects/offers update cleanly)
+      let dealUpdated = rpcDone;
+      if (!dealUpdated && !wasPaid) {
+        try {
+          const { error: cancelRpcErr } = await supabase.rpc("cancel_unpaid_deal", {
+            p_deal_id: deal.id,
+          });
+          if (!cancelRpcErr) dealUpdated = true;
+        } catch (_) {}
+      }
+
+      if (!dealUpdated) {
+        try {
+          await supabase.from("deals").update({
+            status: "cancelled",
+            payment_status: wasPaid ? "refunded" : "cancelled",
+          }).eq("id", deal.id);
+        } catch (_) {}
+
+        // If paid deal was cancelled without RPC, create refund wallet entry for client
+        if (wasPaid && deal.owner_id && deal.amount) {
+          try {
+            const { data: existingRefund } = await supabase
+              .from("wallet_entries")
+              .select("id")
+              .eq("deal_id", deal.id)
+              .eq("kind", "refund")
+              .limit(1);
+            if (!existingRefund || existingRefund.length === 0) {
+              await supabase.from("wallet_entries").insert({
+                user_id: deal.owner_id,
+                deal_id: deal.id,
+                kind: "refund",
+                amount: deal.amount,
+                note: `Refund for cancelled deal (${project?.title || "project"})`,
+                available_at: new Date().toISOString(),
+              });
+            }
+          } catch (_) {}
+        }
+      }
 
       // 4. Reactivate project to 'open' and notify other offerers (like C)
       if (deal.project_id) {
@@ -359,7 +485,7 @@ export default function DealPanel({ deal, user, supabase, otherName, onMarkCompl
             thread_id: deal.thread_id,
             sender_id: user.id,
             project_id: deal.project_id,
-            content: `🚫 Deal cancellation accepted. Project has been reopened for proposals.`,
+            content: `🚫 [CANCEL_ACCEPTED] Deal cancellation accepted. Project has been reopened for proposals.`,
           });
         } catch (_) {}
       }
@@ -370,6 +496,16 @@ export default function DealPanel({ deal, user, supabase, otherName, onMarkCompl
         link: "/admin/disputes",
       }).then(() => {});
     } else {
+      if (deal.thread_id) {
+        try {
+          await supabase.from("messages").insert({
+            thread_id: deal.thread_id,
+            sender_id: user.id,
+            project_id: deal.project_id,
+            content: `🚫 [CANCEL_DECLINED] Declined the cancellation request.`,
+          });
+        } catch (_) {}
+      }
       // Cancellation was declined
       const otherUserId = user.id === deal.owner_id ? deal.helper_id : deal.owner_id;
       if (otherUserId) {

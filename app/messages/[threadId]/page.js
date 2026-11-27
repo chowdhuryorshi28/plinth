@@ -689,8 +689,10 @@ export default function ChatDetailPage() {
 
       if (projErr) throw projErr;
 
-      // In Plinth conversations: thread.helper_id is the expert (agent), thread.owner_id is the client.
-      const targetAgentId = thread ? thread.helper_id : otherId;
+      // The agent receiving the offer is always the OTHER participant in the thread (not the project creator)
+      const targetAgentId = thread
+        ? (thread.owner_id === user.id ? thread.helper_id : thread.owner_id)
+        : otherId;
 
       // Ensure a row in the "offers" table is created so that the database trigger on deals
       // passes validation when accepted.
@@ -788,7 +790,9 @@ export default function ChatDetailPage() {
 
   async function submitCustomOffer(card, { amount, delivery_days, pitch }) {
     if (!thread) return null;
-    const agentId = thread ? thread.helper_id : (card.owner_id === thread.owner_id ? thread.helper_id : thread.owner_id);
+    const agentId = thread
+      ? (thread.owner_id === card.owner_id ? thread.helper_id : thread.owner_id)
+      : otherId;
     const isAgent = user.id === agentId;
 
     let updatedOffer = null;
@@ -1075,6 +1079,8 @@ export default function ChatDetailPage() {
             const pinnedCard = activeProjectId ? projectCards[activeProjectId] : (latestProjectMsg ? projectCards[latestProjectMsg.project_id] : null);
             if (!pinnedCard || pinnedCard.missing) return null;
             const pinnedCardMsgs = (messages || []).filter((m) => {
+              const isOfferContent = m.content === null || (m.content && m.content.startsWith("💼"));
+              if (!isOfferContent) return false;
               if (m.project_id && m.project_id === pinnedCard.id) return true;
               if (m.content && m.content.startsWith("💼") && pinnedCard.title && m.content.includes(`"${pinnedCard.title}"`)) return true;
               return false;
@@ -1671,6 +1677,8 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, cancelledProjec
 
   // Find who proposed or last updated this offer in the chat for THIS card
   const cardOfferMsgs = (messages || []).filter((m) => {
+    const isOfferContent = m.content === null || (m.content && m.content.startsWith("💼"));
+    if (!isOfferContent) return false;
     if (m.project_id && m.project_id === card.id) return true;
     if (m.content && m.content.startsWith("💼") && card.title && m.content.includes(`"${card.title}"`)) return true;
     return false;

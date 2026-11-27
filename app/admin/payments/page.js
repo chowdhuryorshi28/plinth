@@ -80,6 +80,7 @@ export default function AdminPaymentsPage() {
     if (!action.approve && !note.trim()) return;
     setBusy(true);
     setError("");
+    const targetRow = rows.find((x) => x.payment_id === action.id);
     const { error: reviewError } = await supabase.rpc("admin_review_payment", {
       p_payment_id: action.id,
       p_approve: action.approve,
@@ -87,13 +88,70 @@ export default function AdminPaymentsPage() {
     });
     if (reviewError) {
       console.warn("admin_review_payment RPC fallback:", reviewError);
-      await supabase
+      const { error: payUpdErr } = await supabase
         .from("payments")
         .update({
-          status: action.approve ? "verified" : "rejected",
+          status: action.approve ? "approved" : "rejected",
           admin_note: note.trim(),
         })
         .eq("id", action.id);
+      if (payUpdErr) {
+        await supabase
+          .from("payments")
+          .update({
+            status: action.approve ? "verified" : "rejected",
+            admin_note: note.trim(),
+          })
+          .eq("id", action.id);
+      }
+
+      // Sync the associated deal (and project on rejection) so client/helper aren't stuck
+      const { data: payRow } = await supabase
+        .from("payments")
+        .select("deal_id, user_id")
+        .eq("id", action.id)
+        .maybeSingle();
+      const dealId = payRow?.deal_id || targetRow?.deal_id;
+      if (dealId) {
+        if (action.approve) {
+          await supabase
+            .from("deals")
+            .update({
+              status: "accepted",
+              payment_status: "paid",
+              paid_at: new Date().toISOString(),
+            })
+            .eq("id", dealId)
+            .eq("status", "awaiting_payment");
+        } else {
+          await supabase
+            .from("deals")
+            .update({
+              payment_status: "rejected",
+              status: "awaiting_payment",
+            })
+            .eq("id", dealId)
+            .eq("status", "awaiting_payment");
+          const { data: dRow } = await supabase
+            .from("deals")
+            .select("project_id")
+            .eq("id", dealId)
+            .maybeSingle();
+          if (dRow?.project_id) {
+            await supabase
+              .from("projects")
+              .update({ status: "open" })
+              .eq("id", dRow.project_id);
+          }
+        }
+      }
+      if (!action.approve && (payRow?.user_id || targetRow?.user_id)) {
+        await supabase.from("notifications").insert({
+          user_id: payRow?.user_id || targetRow?.user_id,
+          message: `Your bKash payment could not be confirmed: ${note.trim()}. Please submit a valid TrxID.`,
+          link: "/messages",
+        });
+      }
     }
     setBusy(false);
     setAction(null);

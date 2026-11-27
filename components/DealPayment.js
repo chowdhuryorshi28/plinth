@@ -159,8 +159,35 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
 
   async function submitBkash() {
     if (busy) return;
+    if (pendingCancel) {
+      setError("A cancellation request is pending. Withdraw or resolve it before paying.");
+      return;
+    }
     setBusy(true);
     setError("");
+
+    // Guard against race conditions: verify deal is still awaiting_payment and unpaid/rejected
+    try {
+      const { data: freshDeal } = await supabase
+        .from("deals")
+        .select("status, payment_status")
+        .eq("id", deal.id)
+        .maybeSingle();
+      if (freshDeal) {
+        if (freshDeal.status === "cancelled" || freshDeal.payment_status === "cancelled") {
+          setError("This deal has been cancelled.");
+          setBusy(false);
+          await refreshDeal();
+          return;
+        }
+        if (["pending", "paid"].includes(freshDeal.payment_status) || freshDeal.status === "accepted") {
+          setError("A payment has already been submitted for this deal.");
+          setBusy(false);
+          await refreshDeal();
+          return;
+        }
+      }
+    } catch (_) {}
 
     const cleanTrxId = trx.trim();
     const cleanSender = sender.trim();
@@ -212,10 +239,15 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
           }
         }
 
-        await supabase.from("deals").update({
+        const { error: dealUpdErr } = await supabase.from("deals").update({
           payment_status: "pending",
           status: "awaiting_payment",
         }).eq("id", deal.id);
+        if (dealUpdErr) {
+          setError(dealUpdErr.message || "Failed to update deal payment status");
+          setBusy(false);
+          return;
+        }
       } catch (err) {
         setError(err.message || "Failed to submit payment");
         setBusy(false);
@@ -514,7 +546,10 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
     if (busy || !requestId) return;
     setBusy(true);
     try {
-      await supabase.from("deal_requests").delete().eq("id", requestId);
+      await supabase.from("deal_requests").update({
+        status: "withdrawn",
+        resolved_at: new Date().toISOString(),
+      }).eq("id", requestId);
     } catch (_) {}
 
     if (deal.thread_id) {

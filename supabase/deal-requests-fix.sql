@@ -124,11 +124,32 @@ BEGIN
       resolved_at = now()
   WHERE id = p_request_id;
 
-  -- If accepted, cancel the deal immediately
+  -- If accepted, cancel the deal immediately, refund if paid, and reopen project
   IF p_accept THEN
-    UPDATE deals
-    SET status = 'cancelled', payment_status = 'cancelled'
-    WHERE id = v_req.deal_id;
+    IF v_deal.payment_status = 'paid' THEN
+      UPDATE deals
+      SET status = 'cancelled', payment_status = 'refunded'
+      WHERE id = v_req.deal_id;
+
+      IF to_regclass('public.wallet_entries') IS NOT NULL THEN
+        IF NOT EXISTS (
+          SELECT 1 FROM wallet_entries WHERE deal_id = v_req.deal_id AND kind = 'refund'
+        ) THEN
+          INSERT INTO wallet_entries (user_id, deal_id, kind, amount, note, available_at)
+          VALUES (v_deal.owner_id, v_req.deal_id, 'refund', v_deal.amount, 'Refund for cancelled deal', now());
+        END IF;
+      END IF;
+    ELSE
+      UPDATE deals
+      SET status = 'cancelled', payment_status = 'cancelled'
+      WHERE id = v_req.deal_id;
+    END IF;
+
+    IF v_deal.project_id IS NOT NULL THEN
+      UPDATE projects SET status = 'open' WHERE id = v_deal.project_id;
+      UPDATE offers SET status = 'declined' WHERE project_id = v_deal.project_id AND agent_id = v_deal.helper_id;
+      UPDATE offers SET status = 'pending' WHERE project_id = v_deal.project_id AND agent_id != v_deal.helper_id;
+    END IF;
   END IF;
 
   RETURN true;
