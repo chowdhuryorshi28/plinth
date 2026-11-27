@@ -316,6 +316,56 @@ GRANT EXECUTE ON FUNCTION accept_chat_deal(uuid, uuid, uuid, uuid, integer) TO a
 
 -- ── 5. FIX "This project already has a paid deal" & SUBMIT PAYMENT ─
 
+GRANT ALL ON TABLE payments TO authenticated, service_role;
+ALTER TABLE payments ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "payments_select_own_or_deal" ON payments;
+CREATE POLICY "payments_select_own_or_deal" ON payments
+  FOR SELECT TO authenticated
+  USING (
+    user_id = auth.uid()
+    OR EXISTS (
+      SELECT 1 FROM deals
+      WHERE deals.id = payments.deal_id
+        AND (deals.owner_id = auth.uid() OR deals.helper_id = auth.uid())
+    )
+    OR EXISTS (
+      SELECT 1 FROM auth.users
+      WHERE id = auth.uid()
+        AND lower(email) IN ('screwedone7@gmail.com', '2109026.doa.ruet@gmail.com')
+    )
+  );
+
+DROP POLICY IF EXISTS "payments_insert_own" ON payments;
+CREATE POLICY "payments_insert_own" ON payments
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    user_id = auth.uid()
+    OR EXISTS (
+      SELECT 1 FROM deals
+      WHERE deals.id = payments.deal_id
+        AND deals.owner_id = auth.uid()
+    )
+  );
+
+DROP POLICY IF EXISTS "payments_admin_update" ON payments;
+CREATE POLICY "payments_admin_update" ON payments
+  FOR UPDATE TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM auth.users
+      WHERE id = auth.uid()
+        AND lower(email) IN ('screwedone7@gmail.com', '2109026.doa.ruet@gmail.com')
+    )
+  )
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM auth.users
+      WHERE id = auth.uid()
+        AND lower(email) IN ('screwedone7@gmail.com', '2109026.doa.ruet@gmail.com')
+    )
+  );
+
 UPDATE projects
 SET status = 'open'
 WHERE id IN (
