@@ -170,6 +170,7 @@ AS $$
 DECLARE
   v_pay record;
   v_deal record;
+  v_thread_id uuid := NULL;
   v_is_admin boolean;
   v_has_reviewed_at boolean;
 BEGIN
@@ -254,14 +255,17 @@ BEGIN
 
     IF v_pay.deal_id IS NOT NULL THEN
       SELECT * INTO v_deal FROM public.deals WHERE id = v_pay.deal_id;
-      IF FOUND AND v_deal.status = 'awaiting_payment' THEN
-        UPDATE public.deals
-        SET payment_status = 'rejected',
-            status = 'awaiting_payment'
-        WHERE id = v_deal.id;
+      IF FOUND THEN
+        v_thread_id := v_deal.thread_id;
+        IF v_deal.status = 'awaiting_payment' THEN
+          UPDATE public.deals
+          SET payment_status = 'rejected',
+              status = 'awaiting_payment'
+          WHERE id = v_deal.id;
 
-        IF v_deal.project_id IS NOT NULL THEN
-          UPDATE public.projects SET status = 'open' WHERE id = v_deal.project_id;
+          IF v_deal.project_id IS NOT NULL THEN
+            UPDATE public.projects SET status = 'open' WHERE id = v_deal.project_id;
+          END IF;
         END IF;
       END IF;
     END IF;
@@ -270,7 +274,7 @@ BEGIN
     VALUES (
       v_pay.user_id,
       'Your bKash payment could not be confirmed: ' || coalesce(nullif(trim(p_note), ''), 'Please check TrxID and try again.'),
-      CASE WHEN v_deal.thread_id IS NOT NULL THEN '/messages/' || v_deal.thread_id::text ELSE '/messages' END
+      CASE WHEN v_thread_id IS NOT NULL THEN '/messages/' || v_thread_id::text ELSE '/messages' END
     );
   END IF;
 

@@ -29,7 +29,14 @@ export default function AdminPaymentsPage() {
         .from("payments")
         .select("*")
         .order("created_at", { ascending: false });
-      setRows(tableData || []);
+      setRows(
+        (tableData || []).map((p) => ({
+          ...p,
+          payment_id: p.payment_id || p.id,
+          payment_status: p.payment_status || p.status,
+          submitted_at: p.submitted_at || p.created_at,
+        }))
+      );
       setError("");
     } else {
       setRows(data || []);
