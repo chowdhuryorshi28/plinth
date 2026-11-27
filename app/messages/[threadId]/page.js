@@ -165,7 +165,12 @@ export default function ChatDetailPage() {
         .then(({ data }) => {
           const allDeals = data || [];
           const latest = allDeals[0] || null;
-          setDeal(latest);
+          setDeal((prev) => {
+            if (prev && latest && prev.id === latest.id && prev.status === "cancelled" && latest.status !== "cancelled") {
+              return prev;
+            }
+            return latest;
+          });
           setCancelledProjectIds(
             new Set(allDeals.filter((d) => d.status === "cancelled" && d.project_id).map((d) => d.project_id))
           );

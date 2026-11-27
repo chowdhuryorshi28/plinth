@@ -85,22 +85,34 @@ export default function DealPanel({ deal, user, supabase, otherName, onMarkCompl
 
     if (deal.thread_id && (!list.length || !list.some((r) => r.status === "pending"))) {
       try {
-        const { data: msgs } = await supabase
+        const dealCreatedMs = deal.created_at ? new Date(deal.created_at).getTime() : 0;
+        let query = supabase
           .from("messages")
-          .select("id, sender_id, content, created_at")
+          .select("id, sender_id, project_id, content, created_at")
           .eq("thread_id", deal.thread_id)
           .order("created_at", { ascending: false })
           .limit(25);
+        if (deal.created_at) {
+          query = query.gte("created_at", deal.created_at);
+        }
+        const { data: msgs } = await query;
 
-        if (msgs && msgs.length > 0) {
-          const cancelMsg = msgs.find((m) => m.content?.includes("[CANCEL_REQUEST]"));
+        const scopedMsgs = (msgs || []).filter((m) => {
+          const msgMs = new Date(m.created_at).getTime();
+          if (dealCreatedMs && msgMs < dealCreatedMs) return false;
+          if (deal.project_id && m.project_id && m.project_id !== deal.project_id) return false;
+          return true;
+        });
+
+        if (scopedMsgs.length > 0) {
+          const cancelMsg = scopedMsgs.find((m) => m.content?.includes("[CANCEL_REQUEST]"));
           if (cancelMsg) {
             const cancelDate = new Date(cancelMsg.created_at).getTime();
-            const acceptedAfter = msgs.some((m) => {
+            const acceptedAfter = scopedMsgs.some((m) => {
               const msgDate = new Date(m.created_at).getTime();
               return msgDate >= cancelDate && m.content?.includes("[CANCEL_ACCEPTED]");
             });
-            const declinedAfter = msgs.some((m) => {
+            const declinedAfter = scopedMsgs.some((m) => {
               const msgDate = new Date(m.created_at).getTime();
               return msgDate >= cancelDate && m.content?.includes("[CANCEL_DECLINED]");
             });
