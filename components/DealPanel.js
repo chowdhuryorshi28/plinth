@@ -567,7 +567,7 @@ export default function DealPanel({ deal, user, supabase, otherName, onMarkCompl
         </div>
       )}
 
-      {status === "awaiting_payment" && (
+      {status === "awaiting_payment" && !cancelled && (
         <DealPayment deal={deal} user={user} supabase={supabase} otherName={otherName} onDealChange={onDealChange} />
       )}
 

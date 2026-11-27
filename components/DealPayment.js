@@ -18,6 +18,7 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [requests, setRequests] = useState([]);
+  const [showReturnModal, setShowReturnModal] = useState(false);
 
   async function loadRequests() {
     let list = [];
@@ -518,13 +519,62 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
   const canSubmit = trx.length >= 8 && sender.length >= 11 && !busy;
   const pendingCancel = requests.find((r) => r.kind === "cancel" && r.status === "pending");
 
+  // If deal is already cancelled (optimistic or DB), render nothing
+  if (deal.status === "cancelled" || deal.payment_status === "cancelled") return null;
+
   return (
     <div className="mt-4 border border-[var(--amber)] rounded-[4px] px-3 py-3 bg-surface space-y-3">
-      <div className="text-[13px] text-ink font-medium">
-        {isOwner
-          ? waitingReview ? "Payment under review" : "Send payment to start the project"
-          : waitingReview ? "Payment received — under review" : "Waiting for client payment"}
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-[13px] text-ink font-medium">
+          {isOwner
+            ? waitingReview ? "Payment under review" : "Send payment to start the project"
+            : waitingReview ? "Payment received — under review" : "Waiting for client payment"}
+        </div>
+        {/* Return option — only when no pending cancel and not waiting review */}
+        {!pendingCancel && !waitingReview && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setShowReturnModal(true)}
+            className="text-[11.5px] text-inksoft hover:text-red-500 underline disabled:opacity-50 shrink-0"
+          >
+            ← Return
+          </button>
+        )}
       </div>
+
+      {/* Return / Cancel confirmation modal */}
+      {showReturnModal && (
+        <div className="border border-red-500/40 bg-red-500/8 rounded-[4px] p-3 space-y-2.5">
+          <div className="text-[13px] font-semibold text-ink">Return this deal?</div>
+          <p className="text-[12px] text-inksoft leading-relaxed">
+            Returning will send a cancellation request to {otherName || "the other person"}.
+            The payment period will close immediately once they accept, and the project will be reopened for new proposals.
+            {isOwner ? " No payment has been charged." : ""}
+          </p>
+          <div className="flex items-center gap-2 pt-0.5">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                setShowReturnModal(false);
+                await initiateCancelRequest();
+              }}
+              className="btn-press bg-red-600 text-white hover:bg-red-700 text-[12px] font-medium px-3.5 py-1.5 rounded-[4px] disabled:opacity-50"
+            >
+              {busy ? "Sending request…" : "Yes, return this deal"}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setShowReturnModal(false)}
+              className="btn-press border border-line text-ink text-[12px] px-3 py-1.5 rounded-[4px] disabled:opacity-50 hover:bg-paperdim"
+            >
+              Keep deal
+            </button>
+          </div>
+        </div>
+      )}
 
       {!isOwner && (
         <p className="text-[12.5px] text-inksoft">
@@ -655,23 +705,6 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
             </button>
           </div>
         </>
-      )}
-
-      {/* Cancellation trigger button (visible to both client and helper when no pending cancel exists) */}
-      {!pendingCancel && (
-        <div className="pt-2 border-t border-line/60 flex items-center justify-between">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={initiateCancelRequest}
-            className="text-[12px] text-inksoft hover:text-red-500 underline disabled:opacity-50"
-          >
-            Cancel this deal
-          </button>
-          <span className="text-[11px] text-inksoft">
-            Sends cancellation offer to {otherName || "partner"}
-          </span>
-        </div>
       )}
 
       {error && <p className="text-[12.5px] text-red-500">{error}</p>}
