@@ -22,6 +22,7 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
 
   async function loadRequests() {
     let list = [];
+    let isCancelled = false;
     try {
       const { data, error: reqErr } = await supabase
         .from("deal_requests")
@@ -30,6 +31,9 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
         .order("created_at", { ascending: false });
       if (!reqErr && data) {
         list = data;
+        if (data.some((r) => r.kind === "cancel" && r.status === "accepted")) {
+          isCancelled = true;
+        }
       }
     } catch (_) {}
 
@@ -49,15 +53,18 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
           if (cancelMsg) {
             // Check if there is any subsequent accept or decline message
             const cancelDate = new Date(cancelMsg.created_at).getTime();
-            const hasResolution = msgs.some((m) => {
+            const acceptedAfter = msgs.some((m) => {
               const msgDate = new Date(m.created_at).getTime();
-              return msgDate >= cancelDate && (
-                m.content?.includes("[CANCEL_ACCEPTED]") ||
-                m.content?.includes("[CANCEL_DECLINED]")
-              );
+              return msgDate >= cancelDate && m.content?.includes("[CANCEL_ACCEPTED]");
+            });
+            const declinedAfter = msgs.some((m) => {
+              const msgDate = new Date(m.created_at).getTime();
+              return msgDate >= cancelDate && m.content?.includes("[CANCEL_DECLINED]");
             });
 
-            if (!hasResolution) {
+            if (acceptedAfter) {
+              isCancelled = true;
+            } else if (!declinedAfter) {
               list = [{
                 id: cancelMsg.id,
                 deal_id: deal.id,
@@ -74,6 +81,10 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
     }
 
     setRequests(list);
+
+    if (isCancelled && deal.status !== "cancelled") {
+      onDealChange({ ...deal, status: "cancelled", payment_status: "cancelled" });
+    }
   }
 
   useEffect(() => {
@@ -122,7 +133,11 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "messages", filter: `thread_id=eq.${deal.thread_id}` },
         (payload) => {
-          if (payload.new?.content?.includes("[CANCEL_")) {
+          const content = payload.new?.content || "";
+          if (content.includes("[CANCEL_ACCEPTED]")) {
+            onDealChange({ ...deal, status: "cancelled", payment_status: "cancelled" });
+            loadRequests();
+          } else if (content.includes("[CANCEL_")) {
             loadRequests();
           }
         }
@@ -365,13 +380,23 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
       } catch (_) {}
     }
 
-    // 3. Update deal in DB
+    // 3. Update deal in DB (try SECURITY DEFINER RPC first, then direct update)
+    let dealUpdated = false;
     try {
-      await supabase.from("deals").update({
-        status: "cancelled",
-        payment_status: "cancelled",
-      }).eq("id", deal.id);
+      const { error: cancelRpcErr } = await supabase.rpc("cancel_unpaid_deal", {
+        p_deal_id: deal.id,
+      });
+      if (!cancelRpcErr) dealUpdated = true;
     } catch (_) {}
+
+    if (!dealUpdated) {
+      try {
+        await supabase.from("deals").update({
+          status: "cancelled",
+          payment_status: "cancelled",
+        }).eq("id", deal.id);
+      } catch (_) {}
+    }
 
     // 4. Reactivate project to 'open', mark helper offer declined, reset other offers to pending and notify other offerers (like C)
     if (deal.project_id) {
@@ -526,7 +551,11 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
     <div className="mt-4 border border-[var(--amber)] rounded-[4px] px-3 py-3 bg-surface space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div className="text-[13px] text-ink font-medium">
-          {isOwner
+          {pendingCancel
+            ? pendingCancel.requested_by === user.id
+              ? "Cancellation requested"
+              : "Cancellation offer received"
+            : isOwner
             ? waitingReview ? "Payment under review" : "Send payment to start the project"
             : waitingReview ? "Payment received — under review" : "Waiting for client payment"}
         </div>
@@ -576,7 +605,7 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
         </div>
       )}
 
-      {!isOwner && (
+      {!pendingCancel && !isOwner && (
         <p className="text-[12.5px] text-inksoft">
           {waitingReview
             ? `${otherName || "The client"} has submitted a bKash payment and it is being confirmed by the platform. You'll be notified as soon as you can start working.`
@@ -584,7 +613,7 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
         </p>
       )}
 
-      {isOwner && waitingReview && (
+      {!pendingCancel && isOwner && waitingReview && (
         <p className="text-[12.5px] text-inksoft">
           We're checking your bKash payment{lastPayment?.trx_id ? ` (TrxID ${lastPayment.trx_id})` : ""}. You'll be notified as soon as it's confirmed.
         </p>
@@ -644,7 +673,7 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
         </div>
       )}
 
-      {isOwner && !waitingReview && (
+      {!pendingCancel && isOwner && !waitingReview && (
         <>
           {lastPayment?.status === "rejected" && (
             <p className="text-[12.5px] text-red-500 break-words">
