@@ -21,6 +21,7 @@ export default function ChatDetailPage() {
   const [thread, setThread] = useState(undefined);
   const [messages, setMessages] = useState([]);
   const [deal, setDeal] = useState(null);
+  const [cancelledProjectIds, setCancelledProjectIds] = useState(() => new Set());
   const [dealProjectTitle, setDealProjectTitle] = useState("");
   const [text, setText] = useState("");
   const [otherTyping, setOtherTyping] = useState(false);
@@ -160,13 +161,18 @@ export default function ChatDetailPage() {
         .then(({ data }) => setMessages(data || []));
     };
     const loadDeal = () => {
-supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at", { ascending: false }).limit(1).maybeSingle()
+      supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at", { ascending: false })
         .then(({ data }) => {
-          setDeal(data || null);
-          if (data) {
-            supabase.from("ratings").select("id").eq("deal_id", data.id).maybeSingle()
+          const allDeals = data || [];
+          const latest = allDeals[0] || null;
+          setDeal(latest);
+          setCancelledProjectIds(
+            new Set(allDeals.filter((d) => d.status === "cancelled" && d.project_id).map((d) => d.project_id))
+          );
+          if (latest) {
+            supabase.from("ratings").select("id").eq("deal_id", latest.id).maybeSingle()
               .then(({ data: existingRating }) => setRatingSubmitted(!!existingRating));
-            supabase.from("projects").select("title").eq("id", data.project_id).single()
+            supabase.from("projects").select("title").eq("id", latest.project_id).single()
               .then(({ data: proj }) => setDealProjectTitle(proj?.title || ""));
           }
         });
@@ -368,6 +374,29 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
     if (!finalAmount) return;
     // Prevent re-accepting if this exact project already has an active ongoing deal
     if (deal && deal.project_id === card.id && !["completed", "cancelled"].includes(deal.status)) return;
+    // Prevent re-accepting an offer that was already cancelled in this conversation
+    if (
+      cancelledProjectIds.has(card.id) ||
+      (deal && deal.project_id === card.id && deal.status === "cancelled") ||
+      card.offer?.status === "declined"
+    ) {
+      window.alert("This offer was cancelled and cannot be accepted again by the same person.");
+      return;
+    }
+    if (thread?.id) {
+      const { data: prevCancelled } = await supabase
+        .from("deals")
+        .select("id")
+        .eq("thread_id", thread.id)
+        .eq("project_id", card.id)
+        .eq("status", "cancelled")
+        .limit(1);
+      if (prevCancelled && prevCancelled.length > 0) {
+        setCancelledProjectIds((prev) => new Set([...prev, card.id]));
+        window.alert("This offer was cancelled and cannot be accepted again by the same person.");
+        return;
+      }
+    }
     // 1 free deal/order allowance before requiring ID verification
     if (dealsCount !== null && dealsCount >= 1 && currentUserProfile && currentUserProfile.verification_status !== "verified") {
       window.alert("Identity Verification Required: You've used your 1 free deal acceptance. To accept more offers and start new orders, please verify your profile with a National ID or Student ID card.");
@@ -1054,7 +1083,8 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
             const pinProposerId = lastPinMsg?.sender_id || pinnedCard.owner_id;
             const isPinRecipient = user.id !== pinProposerId;
             const dealPin = deal && deal.project_id === pinnedCard.id && ["accepted", "completed"].includes(deal.status);
-            const canAcceptPin = isPinRecipient && pinnedCard.offer && ["pending", "shortlisted"].includes(pinnedCard.offer.status) && (!deal || deal.project_id !== pinnedCard.id || ["completed", "cancelled"].includes(deal.status));
+            const isCancelledPin = cancelledProjectIds.has(pinnedCard.id) || (deal && deal.project_id === pinnedCard.id && deal.status === "cancelled") || pinnedCard.offer?.status === "declined";
+            const canAcceptPin = !isCancelledPin && isPinRecipient && pinnedCard.offer && ["pending", "shortlisted"].includes(pinnedCard.offer.status) && (!deal || deal.project_id !== pinnedCard.id || deal.status === "completed");
             return (
               <div className="shrink-0 mx-0 px-5 py-2.5 border-b border-line bg-surface/95 backdrop-blur-sm flex items-center gap-3 min-w-0">
                 {/* Project name + offer amount */}
@@ -1112,6 +1142,10 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
                       <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
                       {deal.status === "completed" ? "Completed" : "Active deal"}
                     </span>
+                  ) : isCancelledPin ? (
+                    <span className="text-[10.5px] font-semibold text-red-500 px-2.5 py-1 rounded-full border border-red-500/30 bg-red-500/10">
+                      Cancelled
+                    </span>
                   ) : (
                     <>
                       {canAcceptPin ? (
@@ -1128,7 +1162,7 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
                           </span>
                         )
                       )}
-                      {pinnedCard.offer && (!deal || ["completed", "cancelled"].includes(deal.status)) && (
+                      {pinnedCard.offer && (!deal || deal.status === "completed") && (
                         <button
                           onClick={() => {
                             const el = document.querySelector("[data-offer-card]");
@@ -1186,6 +1220,7 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
                         currentUserId={user.id}
                         thread={thread}
                         deal={deal}
+                        cancelledProjectIds={cancelledProjectIds}
                         messages={messages}
                         otherName={otherName}
                         onClick={
@@ -1255,7 +1290,12 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
                   supabase={supabase}
                   otherName={otherName}
                   onMarkComplete={markComplete}
-                  onDealChange={setDeal}
+                  onDealChange={(nextDeal) => {
+                    setDeal(nextDeal);
+                    if (nextDeal?.status === "cancelled" && nextDeal?.project_id) {
+                      setCancelledProjectIds((prev) => new Set([...prev, nextDeal.project_id]));
+                    }
+                  }}
                 />
               );
             }
@@ -1602,7 +1642,7 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
   );
 }
 
-function ProjectCardMessage({ card, currentUserId, thread, deal, messages = [], otherName, onClick, onAccept, onDecline, onCustomOffer }) {
+function ProjectCardMessage({ card, currentUserId, thread, deal, cancelledProjectIds, messages = [], otherName, onClick, onAccept, onDecline, onCustomOffer }) {
   const [mode, setMode] = useState("idle"); // "idle" | "edit" | "counter"
   const [draftAmount, setDraftAmount] = useState("");
   const [draftDays, setDraftDays] = useState("");
@@ -1652,8 +1692,9 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, messages = [], 
   const clientPays = offerAmount;
   const agentGets = clientPays - fee;
 
-  const canAccept = isRecipient && ["pending", "shortlisted"].includes(offerStatus) && (!deal || deal.project_id !== card.id || ["completed", "cancelled"].includes(deal.status));
-  const canModify = isProposer && offerStatus !== "declined" && (!deal || deal.project_id !== card.id || ["completed", "cancelled"].includes(deal.status));
+  const isOfferCancelled = cancelledProjectIds?.has(card.id) || (deal && deal.project_id === card.id && deal.status === "cancelled");
+  const canAccept = !isOfferCancelled && isRecipient && ["pending", "shortlisted"].includes(offerStatus) && (!deal || deal.project_id !== card.id || deal.status === "completed");
+  const canModify = !isOfferCancelled && isProposer && offerStatus !== "declined" && (!deal || deal.project_id !== card.id || deal.status === "completed");
 
   async function handleSaveCustomOffer() {
     const amt = parseInt(draftAmount, 10);
@@ -1903,47 +1944,55 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, messages = [], 
       {/* Action buttons */}
       {!dealIsForThisCard && mode === "idle" && (
         <div className="px-4 pb-4 space-y-2">
-          {canAccept && (
-            <div className="flex gap-2">
-              <button
-                onClick={() => onAccept(card)}
-                className="btn-press flex-1 rounded-[10px] bg-ink text-paper font-semibold text-[13px] py-2.5 hover:bg-accent transition-colors border border-transparent"
-              >
-                Accept Offer — {money(clientPays)}
-              </button>
-              <button
-                onClick={() => onDecline && onDecline(card)}
-                className="btn-press px-3.5 rounded-[10px] border border-line text-inksoft hover:text-red-500 hover:border-red-400 font-medium text-[12px] transition-colors"
-                title="Decline this offer"
-              >
-                Decline
-              </button>
+          {isOfferCancelled ? (
+            <div className="p-2 rounded-[8px] bg-red-500/10 border border-red-500/30 text-[11.5px] text-red-500 font-medium text-center">
+              This offer was cancelled and cannot be accepted again.
             </div>
-          )}
-          {canAccept && (
-            <button onClick={openCounter}
-              className="btn-press w-full rounded-[10px] border border-line text-inksoft font-medium text-[12px] py-2 hover:border-accent hover:text-accent transition-colors flex items-center justify-center gap-1.5">
-              <IconEdit /> Propose Custom Terms
-            </button>
-          )}
-          {offerStatus === "declined" && (
-            <div className="space-y-2">
-              <div className="p-2 rounded-[8px] bg-red-500/10 border border-red-500/30 text-[11.5px] text-red-500 font-medium text-center">
-                This offer was declined.
-              </div>
-              <button
-                onClick={openCounter}
-                className="btn-press w-full rounded-[10px] border border-accent text-accent font-semibold text-[12px] py-2 hover:bg-accent hover:text-white transition-colors flex items-center justify-center gap-1.5"
-              >
-                <IconEdit /> Propose Revised Terms
-              </button>
-            </div>
-          )}
-          {canModify && (
-            <button onClick={openEdit}
-              className="btn-press w-full rounded-[10px] border border-line text-inksoft font-medium text-[12px] py-2 hover:border-accent hover:text-accent transition-colors flex items-center justify-center gap-1.5">
-              <IconEdit /> Modify / Update Offer
-            </button>
+          ) : (
+            <>
+              {canAccept && (
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => onAccept(card)}
+                    className="btn-press flex-1 rounded-[10px] bg-ink text-paper font-semibold text-[13px] py-2.5 hover:bg-accent transition-colors border border-transparent"
+                  >
+                    Accept Offer — {money(clientPays)}
+                  </button>
+                  <button
+                    onClick={() => onDecline && onDecline(card)}
+                    className="btn-press px-3.5 rounded-[10px] border border-line text-inksoft hover:text-red-500 hover:border-red-400 font-medium text-[12px] transition-colors"
+                    title="Decline this offer"
+                  >
+                    Decline
+                  </button>
+                </div>
+              )}
+              {canAccept && (
+                <button onClick={openCounter}
+                  className="btn-press w-full rounded-[10px] border border-line text-inksoft font-medium text-[12px] py-2 hover:border-accent hover:text-accent transition-colors flex items-center justify-center gap-1.5">
+                  <IconEdit /> Propose Custom Terms
+                </button>
+              )}
+              {offerStatus === "declined" && (
+                <div className="space-y-2">
+                  <div className="p-2 rounded-[8px] bg-red-500/10 border border-red-500/30 text-[11.5px] text-red-500 font-medium text-center">
+                    This offer was declined.
+                  </div>
+                  <button
+                    onClick={openCounter}
+                    className="btn-press w-full rounded-[10px] border border-accent text-accent font-semibold text-[12px] py-2 hover:bg-accent hover:text-white transition-colors flex items-center justify-center gap-1.5"
+                  >
+                    <IconEdit /> Propose Revised Terms
+                  </button>
+                </div>
+              )}
+              {canModify && (
+                <button onClick={openEdit}
+                  className="btn-press w-full rounded-[10px] border border-line text-inksoft font-medium text-[12px] py-2 hover:border-accent hover:text-accent transition-colors flex items-center justify-center gap-1.5">
+                  <IconEdit /> Modify / Update Offer
+                </button>
+              )}
+            </>
           )}
         </div>
       )}

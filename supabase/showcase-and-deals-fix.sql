@@ -248,6 +248,16 @@ BEGIN
     RAISE EXCEPTION 'Unauthorized: you are not a participant in this deal';
   END IF;
 
+  -- Block re-accepting an offer that was already cancelled between these two users for this project
+  IF EXISTS (
+    SELECT 1 FROM deals
+    WHERE project_id = p_project_id
+      AND thread_id = p_thread_id
+      AND status = 'cancelled'
+  ) THEN
+    RAISE EXCEPTION 'This offer was cancelled and cannot be accepted again';
+  END IF;
+
   -- 1. Ensure offer row exists and is marked accepted
   IF EXISTS (
     SELECT 1 FROM offers WHERE project_id = p_project_id AND agent_id = p_helper_id
