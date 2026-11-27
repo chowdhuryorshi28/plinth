@@ -7,7 +7,9 @@ const digits = (v, max) => v.replace(/\D/g, "").slice(0, max);
 const cleanTrx = (v) => v.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
 
 export default function DealPayment({ deal, user, supabase, otherName, onDealChange }) {
-  const isOwner = user.id === deal.owner_id;
+  // deal.owner_id = the project poster (CLIENT who pays via bKash)
+  // deal.helper_id = the architect/agent (HELPER who waits and receives payment)
+  const isOwner = user.id === deal.owner_id; // true = I am the client who must pay
   const [bkashNumber, setBkashNumber] = useState("");
   const [lastPayment, setLastPayment] = useState(null);
   const [trx, setTrx] = useState("");
@@ -519,14 +521,16 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
   return (
     <div className="mt-4 border border-[var(--amber)] rounded-[4px] px-3 py-3 bg-surface space-y-3">
       <div className="text-[13px] text-ink font-medium">
-        {waitingReview ? "Payment under review" : "Payment needed before work starts"}
+        {isOwner
+          ? waitingReview ? "Payment under review" : "Send payment to start the project"
+          : waitingReview ? "Payment received — under review" : "Waiting for client payment"}
       </div>
 
       {!isOwner && (
         <p className="text-[12.5px] text-inksoft">
           {waitingReview
-            ? `${otherName || "The client"} has sent a payment and it is being confirmed. You'll be notified when you can start.`
-            : `Waiting for ${otherName || "the client"} to pay ${money(deal.amount)}. Please don't start the work until the payment is confirmed.`}
+            ? `${otherName || "The client"} has submitted a bKash payment and it is being confirmed by the platform. You'll be notified as soon as you can start working.`
+            : `${otherName || "The client"} needs to send ${money(deal.amount)} via bKash before work begins. Please do not start until payment is confirmed.`}
         </p>
       )}
 

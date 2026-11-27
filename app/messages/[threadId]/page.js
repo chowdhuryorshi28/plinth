@@ -375,8 +375,14 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
       return;
     }
 
-    const helperId = thread ? thread.helper_id : (card.owner_id === thread?.owner_id ? thread.helper_id : thread.owner_id);
-    const ownerId = thread ? thread.owner_id : card.owner_id;
+    // The project poster (card.owner_id) is always the client who pays.
+    // The architect/agent who sent the offer is always the helper who receives payment.
+    // We determine helperId as whoever in the thread is NOT the project poster.
+    const projectOwnerId = card.owner_id; // the person who posted the project — always the payer
+    const ownerId = projectOwnerId;
+    const helperId = thread
+      ? (thread.owner_id === projectOwnerId ? thread.helper_id : thread.owner_id)
+      : (card.owner_id === user.id ? (thread?.helper_id || user.id) : user.id);
 
     let data = null;
 
@@ -460,22 +466,19 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
         }).select().single();
       }
 
-      // If RLS blocked or trigger failed, try with current user as owner:
+      // If RLS blocked or trigger failed, retry with the same correct roles.
+      // Never swap owner/helper — the project poster always pays.
       if (dealInsertRes.error) {
         console.warn("Deal insert attempt 1 failed:", dealInsertRes.error.message);
-        const altOwnerId = user.id;
-        const altHelperId = user.id === thread.owner_id ? thread.helper_id : thread.owner_id;
 
-        // Also sync offer for altHelperId in case trigger needs it
-        if (altHelperId !== helperId) {
-          await syncOfferAccepted(altHelperId);
-        }
+        // Sync offer for helperId in case it wasn't done yet
+        if (helperId) await syncOfferAccepted(helperId);
 
         dealInsertRes = await supabase.from("deals").insert({
           thread_id: thread.id,
           project_id: card.id,
-          owner_id: altOwnerId,
-          helper_id: altHelperId,
+          owner_id: ownerId,   // always the project poster (payer)
+          helper_id: helperId, // always the architect (recipient)
           amount: finalAmount,
           status: "awaiting_payment",
           payment_status: "unpaid",
@@ -485,8 +488,8 @@ supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at"
           dealInsertRes = await supabase.from("deals").insert({
             thread_id: thread.id,
             project_id: card.id,
-            owner_id: altOwnerId,
-            helper_id: altHelperId,
+            owner_id: ownerId,
+            helper_id: helperId,
             amount: finalAmount,
             status: "awaiting_payment",
           }).select().single();
