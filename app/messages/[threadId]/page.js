@@ -433,6 +433,10 @@ export default function ChatDetailPage() {
         data = rpcDeal;
       } else if (rpcErr) {
         console.warn("accept_chat_deal RPC call fallback:", rpcErr.message);
+        if (rpcErr.message?.includes("cancelled") || rpcErr.message?.includes("active deal")) {
+          window.alert(rpcErr.message);
+          return;
+        }
       }
     } catch (rpcCatch) {
       console.warn("accept_chat_deal RPC catch:", rpcCatch);
@@ -440,6 +444,31 @@ export default function ChatDetailPage() {
 
     // 2. Direct table insert fallback if RPC not yet created
     if (!data) {
+      // Check for any existing non-closed deal on this thread that would violate deals_one_live_per_thread
+      try {
+        const { data: liveDeals } = await supabase
+          .from("deals")
+          .select("*")
+          .eq("thread_id", thread.id)
+          .not("status", "in", "(completed,cancelled)");
+
+        if (liveDeals && liveDeals.length > 0) {
+          for (const ld of liveDeals) {
+            const isUnpaidAwaiting = ld.status === "awaiting_payment" && (!ld.payment_status || ld.payment_status === "unpaid");
+            if (isUnpaidAwaiting) {
+              // Stale unpaid deal (e.g. cancelled via message fallback or abandoned) — close it first
+              const { error: cErr } = await supabase.rpc("cancel_unpaid_deal", { p_deal_id: ld.id });
+              if (cErr) {
+                await supabase.from("deals").update({ status: "cancelled", payment_status: "cancelled" }).eq("id", ld.id);
+              }
+            } else {
+              window.alert("An active deal already exists in this conversation. Complete or cancel it before accepting another offer.");
+              setDeal(ld);
+              return;
+            }
+          }
+        }
+      } catch (_) {}
       // Sync the offers table BEFORE inserting into deals.
       // Set status to 'accepted' so the DB trigger (which checks offer exists) passes.
       const deliveryDays = card.offer?.delivery_days || parseInt(card.deadline, 10) || 7;

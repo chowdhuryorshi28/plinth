@@ -278,10 +278,20 @@ BEGIN
       AND column_name = 'payment_status'
   ) INTO v_has_payment_status;
 
-  -- 3. Clean up any stale unpaid deals for this project
+  -- 3. Clean up any stale unpaid deals for this project or thread (prevents deals_one_live_per_thread violation)
   DELETE FROM deals
-  WHERE project_id = p_project_id
-    AND (payment_status = 'unpaid' OR status = 'awaiting_payment');
+  WHERE (project_id = p_project_id OR thread_id = p_thread_id)
+    AND (payment_status = 'unpaid' OR payment_status IS NULL)
+    AND status = 'awaiting_payment';
+
+  -- If an active/paid deal still exists on this thread, fail cleanly
+  IF EXISTS (
+    SELECT 1 FROM deals
+    WHERE thread_id = p_thread_id
+      AND status NOT IN ('completed', 'cancelled')
+  ) THEN
+    RAISE EXCEPTION 'An active deal already exists in this conversation';
+  END IF;
 
   -- 4. Insert the deal
   IF v_has_payment_status THEN
