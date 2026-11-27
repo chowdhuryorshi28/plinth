@@ -227,6 +227,7 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
         const { error: insErr } = await supabase.from("payments").insert({
           deal_id: deal.id,
           user_id: user.id,
+          purpose: "deal",
           payer_id: deal.owner_id || user.id,
           payee_id: deal.helper_id,
           amount: deal.amount,
@@ -239,6 +240,7 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
           const { error: retryErr } = await supabase.from("payments").insert({
             deal_id: deal.id,
             user_id: user.id,
+            purpose: "deal",
             amount: deal.amount,
             trx_id: cleanTrxId,
             sender_number: cleanSender,

@@ -96,12 +96,13 @@ BEGIN
     RAISE EXCEPTION 'This deal has already been paid and completed';
   END IF;
 
-  -- Record payment (explicitly setting user_id to satisfy NOT NULL)
+  -- Record payment (explicitly setting user_id and purpose to satisfy NOT NULL)
   BEGIN
-    INSERT INTO payments (deal_id, user_id, payer_id, payee_id, amount, trx_id, sender_number, status)
+    INSERT INTO payments (deal_id, user_id, purpose, payer_id, payee_id, amount, trx_id, sender_number, status)
     VALUES (
       p_deal_id,
       v_deal.owner_id,
+      'deal',
       v_deal.owner_id,
       v_deal.helper_id,
       v_deal.amount,
@@ -111,10 +112,11 @@ BEGIN
     )
     RETURNING * INTO v_payment;
   EXCEPTION WHEN undefined_column THEN
-    INSERT INTO payments (deal_id, user_id, amount, trx_id, sender_number, status)
+    INSERT INTO payments (deal_id, user_id, purpose, amount, trx_id, sender_number, status)
     VALUES (
       p_deal_id,
       v_deal.owner_id,
+      'deal',
       v_deal.amount,
       trim(p_trx_id),
       trim(p_sender),

@@ -406,11 +406,12 @@ BEGIN
     RAISE EXCEPTION 'This deal has already been paid and completed';
   END IF;
 
-  -- Record payment (including user_id to satisfy NOT NULL constraints)
-  INSERT INTO payments (deal_id, user_id, payer_id, payee_id, amount, trx_id, sender_number, status)
+  -- Record payment (including user_id and purpose to satisfy NOT NULL constraints)
+  INSERT INTO payments (deal_id, user_id, purpose, payer_id, payee_id, amount, trx_id, sender_number, status)
   VALUES (
     p_deal_id,
     v_deal.owner_id,
+    'deal',
     v_deal.owner_id,
     v_deal.helper_id,
     v_deal.amount,
@@ -429,8 +430,8 @@ BEGIN
   RETURN to_jsonb(v_payment);
 EXCEPTION WHEN OTHERS THEN
   BEGIN
-    INSERT INTO payments (deal_id, user_id, amount, trx_id, status)
-    VALUES (p_deal_id, v_deal.owner_id, v_deal.amount, trim(p_trx_id), 'pending')
+    INSERT INTO payments (deal_id, user_id, purpose, amount, trx_id, sender_number, status)
+    VALUES (p_deal_id, v_deal.owner_id, 'deal', v_deal.amount, trim(p_trx_id), trim(p_sender), 'pending')
     RETURNING * INTO v_payment;
 
     UPDATE deals SET payment_status = 'pending' WHERE id = p_deal_id;
