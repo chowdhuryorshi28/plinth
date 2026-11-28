@@ -526,7 +526,22 @@ export default function FeedPage() {
       setGigsLoading(false);
     }
     loadGigs();
-    return () => { cancelled = true; };
+
+    const gigsChannel = supabase
+      .channel("public-feed-gigs")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "gigs" },
+        () => {
+          if (!cancelled) loadGigs();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      cancelled = true;
+      supabase.removeChannel(gigsChannel);
+    };
   }, [feedTab]);
 
   const filtered = useMemo(() => projects.filter((p) => {

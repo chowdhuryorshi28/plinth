@@ -28,42 +28,60 @@ export default function MessagesPage() {
 
   useEffect(() => {
     if (!user) return;
-    supabase
-      .from("threads")
-      .select(`
-        *,
-        projects(title, owner_id),
-        owner:profiles!threads_owner_id_fkey(display_name, avatar_url),
-        helper:profiles!threads_helper_id_fkey(display_name, avatar_url)
-      `)
-      .or(`owner_id.eq.${user.id},helper_id.eq.${user.id}`)
-      .then(async ({ data }) => {
-        const list = data || [];
-        const withMeta = await Promise.all(
-          list.map(async (t) => {
-            const { data: lastMsg } = await supabase
-              .from("messages")
-              .select("content, created_at, file_name, project_id")
-              .eq("thread_id", t.id)
-              .order("created_at", { ascending: false })
-              .limit(1)
-              .maybeSingle();
-            const { count: unread } = await supabase
-              .from("messages")
-              .select("id", { count: "exact", head: true })
-              .eq("thread_id", t.id)
-              .neq("sender_id", user.id)
-              .is("read_at", null);
-            return { ...t, lastMsg, unread: unread || 0 };
-          })
-        );
-        withMeta.sort((a, b) => {
-          const at = a.lastMsg?.created_at || a.created_at;
-          const bt = b.lastMsg?.created_at || b.created_at;
-          return new Date(bt) - new Date(at);
-        });
-        setThreads(withMeta);
+
+    async function loadThreads() {
+      const { data } = await supabase
+        .from("threads")
+        .select(`
+          *,
+          projects(title, owner_id),
+          owner:profiles!threads_owner_id_fkey(display_name, avatar_url),
+          helper:profiles!threads_helper_id_fkey(display_name, avatar_url)
+        `)
+        .or(`owner_id.eq.${user.id},helper_id.eq.${user.id}`);
+
+      const list = data || [];
+      const withMeta = await Promise.all(
+        list.map(async (t) => {
+          const { data: lastMsg } = await supabase
+            .from("messages")
+            .select("content, created_at, file_name, project_id")
+            .eq("thread_id", t.id)
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          const { count: unread } = await supabase
+            .from("messages")
+            .select("id", { count: "exact", head: true })
+            .eq("thread_id", t.id)
+            .neq("sender_id", user.id)
+            .is("read_at", null);
+          return { ...t, lastMsg, unread: unread || 0 };
+        })
+      );
+      withMeta.sort((a, b) => {
+        const at = a.lastMsg?.created_at || a.created_at;
+        const bt = b.lastMsg?.created_at || b.created_at;
+        return new Date(bt) - new Date(at);
       });
+      setThreads(withMeta);
+    }
+
+    loadThreads();
+
+    const ch = supabase
+      .channel(`inbox-live-${user.id}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, () => {
+        loadThreads();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "threads" }, () => {
+        loadThreads();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(ch);
+    };
   }, [user]);
 
   if (user === undefined) return <div className="max-w-3xl mx-auto px-5 py-16 text-inksoft">Loading…</div>;

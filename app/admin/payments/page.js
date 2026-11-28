@@ -65,6 +65,13 @@ export default function AdminPaymentsPage() {
           load();
         }
       )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "deals" },
+        () => {
+          load();
+        }
+      )
       .subscribe();
 
     return () => {
@@ -103,16 +110,21 @@ export default function AdminPaymentsPage() {
         })
         .eq("id", action.id);
       if (payUpdErr) {
-        await supabase
+        const { error: payUpdErr2 } = await supabase
           .from("payments")
           .update({
             status: action.approve ? "verified" : "rejected",
             admin_note: note.trim(),
           })
           .eq("id", action.id);
+        if (payUpdErr2) {
+          setError(payUpdErr2.message || reviewError.message || "Failed to update payment status.");
+          setBusy(false);
+          return;
+        }
       }
 
-      // Sync the associated deal (and project on rejection) so client/helper aren't stuck
+      // Sync the associated deal (and project) so client/helper aren't stuck
       const { data: payRow } = await supabase
         .from("payments")
         .select("deal_id, user_id")
@@ -121,15 +133,52 @@ export default function AdminPaymentsPage() {
       const dealId = payRow?.deal_id || targetRow?.deal_id;
       if (dealId) {
         if (action.approve) {
-          await supabase
+          const { data: dRow, error: dealUpdErr } = await supabase
             .from("deals")
             .update({
               status: "accepted",
               payment_status: "paid",
-              paid_at: new Date().toISOString(),
             })
             .eq("id", dealId)
-            .eq("status", "awaiting_payment");
+            .select("owner_id, helper_id, project_id, thread_id")
+            .maybeSingle();
+
+          if (dealUpdErr) {
+            setError(dealUpdErr.message || "Payment approved, but failed to update deal status.");
+            setBusy(false);
+            return;
+          }
+
+          if (dRow?.project_id) {
+            await supabase
+              .from("projects")
+              .update({ status: "in_progress" })
+              .eq("id", dRow.project_id);
+          }
+
+          if (dRow) {
+            const link = dRow.thread_id ? `/messages/${dRow.thread_id}` : "/messages";
+            await supabase.from("notifications").insert([
+              {
+                user_id: dRow.owner_id,
+                message: "✅ Your bKash payment has been confirmed! The project is now in progress.",
+                link,
+              },
+              {
+                user_id: dRow.helper_id,
+                message: "✅ Client payment has been confirmed! You can start working on the project now.",
+                link,
+              },
+            ]);
+            if (dRow.thread_id) {
+              await supabase.from("messages").insert({
+                thread_id: dRow.thread_id,
+                sender_id: dRow.owner_id,
+                project_id: dRow.project_id,
+                content: "✅ Payment confirmed by platform! Work can now begin.",
+              });
+            }
+          }
         } else {
           await supabase
             .from("deals")

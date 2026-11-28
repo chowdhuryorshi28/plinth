@@ -138,6 +138,15 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
         () => {
           loadRequests();
         }
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "deals", filter: `id=eq.${deal.id}` },
+        (payload) => {
+          if (payload.new && !stale) {
+            onDealChange(payload.new);
+          }
+        }
       );
 
     if (deal.thread_id) {
@@ -309,10 +318,10 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
 
     // 5. Notify Admins about the new payment
     try {
-      notifyAdmins(supabase, {
+      await notifyAdmins(supabase, {
         message: `💳 bKash payment submitted for "${projectTitle}" (TrxID: ${cleanTrxId}, ${money(deal.amount)}). Please review in admin panel.`,
         link: "/admin/payments",
-      }).then(() => {});
+      });
     } catch (_) {}
 
     // 6. Post payment notification in chat thread
