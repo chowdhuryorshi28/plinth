@@ -2,11 +2,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { createClient } from "../lib/supabase/client";
-import { Avatar, Pill, CATEGORIES, SKILL_OPTIONS, initials, StatusBadge, IconStar } from "../components/ui";
+import { Avatar, Pill, CATEGORIES, SKILL_OPTIONS, initials, StatusBadge, IconStar, money } from "../components/ui";
 import { budgetLabel, negotiableLabel } from "../lib/format";
 import { checkIsAdmin } from "../lib/admin";
 import SearchSuggest from "../components/SearchSuggest";
 import ShowcaseStrip from "../components/ShowcaseStrip";
+import ServiceCard from "../components/ServiceCard";
 
 const SEARCH_CATEGORIES = CATEGORIES.filter((c) => c !== "All");
 
@@ -326,14 +327,38 @@ const GRID_CLASS =
 
 export default function FeedPage() {
   const supabase = createClient();
+  const router = typeof window !== "undefined" ? null : null; // unused, using window directly
   const [projects, setProjects] = useState([]);
+  const [gigs, setGigs] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [gigsLoading, setGigsLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
   const [cat, setCat] = useState("All");
   const [query, setQuery] = useState("");
+  const [feedTab, setFeedTab] = useState("projects"); // "projects" | "gigs"
   const [heroIndex, setHeroIndex] = useState(0);
   const [howItWorksVisible, setHowItWorksVisible] = useState(false);
   const howItWorksRef = useRef(null);
+
+  // Read feedTab from URL on mount
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const feedParam = params.get("feed");
+      if (feedParam === "services") setFeedTab("services");
+    }
+  }, []);
+
+  // Update URL when feed tab changes
+  function switchFeed(tab) {
+    setFeedTab(tab);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (tab === "services") url.searchParams.set("feed", "services");
+      else url.searchParams.delete("feed");
+      window.history.replaceState({}, "", url.toString());
+    }
+  }
 
   // Synchronized hero rotation (every 5 seconds)
   useEffect(() => {
@@ -463,6 +488,47 @@ export default function FeedPage() {
     };
   }, []);
 
+  // Load services feed
+  useEffect(() => {
+    if (feedTab !== "services") return;
+    let cancelled = false;
+    async function loadGigs() {
+      setGigsLoading(true);
+      const { data: gigsData } = await supabase
+        .from("gigs")
+        .select("*")
+        .eq("status", "active")
+        .order("created_at", { ascending: false })
+        .limit(50);
+      if (cancelled) return;
+
+      if (!gigsData || gigsData.length === 0) {
+        setGigs([]);
+        setGigsLoading(false);
+        return;
+      }
+
+      // Fetch owners
+      const ownerIds = [...new Set(gigsData.map((g) => g.owner_id))];
+      const { data: profiles } = await supabase
+        .from("profiles")
+        .select("id, display_name, avatar_url, rating_sum, rating_count, verification_status")
+        .in("id", ownerIds);
+      if (cancelled) return;
+
+      const profileMap = {};
+      (profiles || []).forEach((p) => { profileMap[p.id] = p; });
+
+      setGigs(gigsData.map((g) => ({
+        ...g,
+        owner: profileMap[g.owner_id] || {},
+      })));
+      setGigsLoading(false);
+    }
+    loadGigs();
+    return () => { cancelled = true; };
+  }, [feedTab]);
+
   const filtered = useMemo(() => projects.filter((p) => {
     const catOk = cat === "All" || p.category === cat;
     const q = query.trim().toLowerCase();
@@ -475,6 +541,22 @@ export default function FeedPage() {
       (p.software || []).some((s) => (s || "").toLowerCase().includes(q));
     return catOk && qOk;
   }), [projects, cat, query]);
+
+  const filteredGigs = useMemo(() => gigs.filter((g) => {
+    const catOk = cat === "All" || g.category === cat;
+    const q = query.trim().toLowerCase();
+    const qOk =
+      !q ||
+      (g.title || "").toLowerCase().includes(q) ||
+      (g.description || "").toLowerCase().includes(q) ||
+      (g.category || "").toLowerCase().includes(q) ||
+      (g.tags || []).some((t) => (t || "").toLowerCase().includes(q));
+    return catOk && qOk;
+  }), [gigs, cat, query]);
+
+  async function handleServiceMessage(service) {
+    window.location.href = `/services/${service.id}`;
+  }
 
   return (
     <div className="w-full overflow-x-hidden">
@@ -568,40 +650,113 @@ export default function FeedPage() {
         </div>
       </div>
 
-      {/* Open Projects Section: 4 projects per row on desktop */}
+      {/* Open Projects / Services Section */}
       <section className="bg-paper border-b border-line py-12">
         <div className="max-w-[1400px] mx-auto px-5 md:px-8">
-          <h2 id="open-projects" className="font-display font-bold text-[22px] text-ink mb-7 scroll-mt-36">Open projects</h2>
+          {/* Feed toggle + header */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-7">
+            <div>
+              <h2 id="open-projects" className="font-display font-bold text-[22px] text-ink scroll-mt-36">
+                {feedTab === "projects" ? "Collab in Projects" : "Gigs"}
+              </h2>
+              <p className="text-[13px] text-inksoft mt-0.5">
+                {feedTab === "projects" ? "Browse projects posted by clients." : "Browse what experts offer — message them directly."}
+              </p>
+            </div>
+            {/* Toggle pills */}
+            <div className="flex items-center gap-1.5 p-1 rounded-[10px] border border-line bg-paperdim self-start sm:self-center shrink-0">
+              <button
+                type="button"
+                onClick={() => switchFeed("projects")}
+                className={`flex items-center gap-1.5 text-[13px] font-medium px-4 py-2 rounded-[7px] transition-all ${feedTab === "projects" ? "bg-ink text-paper shadow-sm" : "text-inksoft hover:text-ink"}`}
+              >
+                Collab in Projects
+              </button>
+              <button
+                type="button"
+                onClick={() => switchFeed("services")}
+                className={`flex items-center gap-1.5 text-[13px] font-medium px-4 py-2 rounded-[7px] transition-all ${feedTab === "services" ? "bg-ink text-paper shadow-sm" : "text-inksoft hover:text-ink"}`}
+              >
+                Gigs
+              </button>
+            </div>
+          </div>
 
-          {loading ? (
-            <div className={GRID_CLASS}>
-              {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-                <div key={i} className="border border-line rounded-[14px] overflow-hidden w-full h-[420px] animate-pulse bg-surface">
-                  <div className="h-[160px] bg-paperdim"></div>
-                  <div className="p-4 space-y-3">
-                    <div className="h-5 w-20 bg-paperdim rounded-full"></div>
-                    <div className="h-4 w-3/4 bg-paperdim rounded"></div>
-                    <div className="h-3 w-full bg-paperdim rounded"></div>
-                    <div className="h-3 w-5/6 bg-paperdim rounded"></div>
+          {/* Post CTA */}
+          <div className="mb-6 flex items-center gap-3">
+            {feedTab === "projects" ? (
+              <Link href="/post" className="inline-flex items-center gap-2 text-[13px] font-medium px-4 py-2 rounded-[8px] border border-accent/40 text-accent bg-accent/10 hover:bg-accent/15 transition-colors">
+                + Post a project
+              </Link>
+            ) : (
+              <Link href="/services/new" className="inline-flex items-center gap-2 text-[13px] font-medium px-4 py-2 rounded-[8px] border border-accent/40 text-accent bg-accent/10 hover:bg-accent/15 transition-colors">
+                + Post a gig
+              </Link>
+            )}
+          </div>
+
+          {/* Projects feed */}
+          {feedTab === "projects" && (
+            loading ? (
+              <div className={GRID_CLASS}>
+                {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+                  <div key={i} className="border border-line rounded-[14px] overflow-hidden w-full h-[420px] animate-pulse bg-surface">
+                    <div className="h-[160px] bg-paperdim"></div>
+                    <div className="p-4 space-y-3">
+                      <div className="h-5 w-20 bg-paperdim rounded-full"></div>
+                      <div className="h-4 w-3/4 bg-paperdim rounded"></div>
+                      <div className="h-3 w-full bg-paperdim rounded"></div>
+                      <div className="h-3 w-5/6 bg-paperdim rounded"></div>
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          ) : filtered.length === 0 ? (
-            <div className="border border-dashed border-line rounded-[14px] py-20 text-center text-inksoft bg-surface/50">
-              <p className="text-[14px]">No projects yet. Be the first to post one!</p>
-            </div>
-          ) : (
-            <div className={GRID_CLASS}>
-              {filtered.map((p) => (
-                <ProjectCard
-                  key={p.id}
-                  p={p}
-                  isAdmin={isAdmin}
-                  onDelete={(id) => setProjects((prev) => prev.filter((item) => item.id !== id))}
-                />
-              ))}
-            </div>
+                ))}
+              </div>
+            ) : filtered.length === 0 ? (
+              <div className="border border-dashed border-line rounded-[14px] py-20 text-center text-inksoft bg-surface/50">
+                <p className="text-[14px]">No projects yet. Be the first to post one!</p>
+                <Link href="/post" className="inline-block mt-3 text-accent text-[13px] underline">Post a project</Link>
+              </div>
+            ) : (
+              <div className={GRID_CLASS}>
+                {filtered.map((p) => (
+                  <ProjectCard
+                    key={p.id}
+                    p={p}
+                    isAdmin={isAdmin}
+                    onDelete={(id) => setProjects((prev) => prev.filter((item) => item.id !== id))}
+                  />
+                ))}
+              </div>
+            )
+          )}
+
+          {/* Services feed */}
+          {feedTab === "services" && (
+            gigsLoading ? (
+              <div className={GRID_CLASS}>
+                {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+                  <div key={i} className="border border-line rounded-[14px] overflow-hidden w-full h-[380px] animate-pulse bg-surface">
+                    <div className="h-[160px] bg-paperdim"></div>
+                    <div className="p-4 space-y-3">
+                      <div className="h-4 w-16 bg-paperdim rounded-full"></div>
+                      <div className="h-5 w-4/5 bg-paperdim rounded"></div>
+                      <div className="h-3 w-full bg-paperdim rounded"></div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : filteredGigs.length === 0 ? (
+              <div className="border border-dashed border-line rounded-[14px] py-20 text-center text-inksoft bg-surface/50">
+                <p className="text-[14px]">No gigs posted yet.</p>
+                <Link href="/services/new" className="inline-block mt-3 text-accent text-[13px] underline">Post your first gig</Link>
+              </div>
+            ) : (
+              <div className={GRID_CLASS}>
+                {filteredGigs.map((g) => (
+                  <ServiceCard key={g.id} service={g} onMessage={handleServiceMessage} />
+                ))}
+              </div>
+            )
           )}
         </div>
       </section>
@@ -622,7 +777,7 @@ export default function FeedPage() {
             How it works
           </h2>
           <p className="mt-2 text-[14px] sm:text-[15px] text-inksoft max-w-2xl leading-relaxed">
-            From project brief to instant wallet payout &mdash; built exclusively for Bangladeshi architecture studios, architects, and student designers.
+            From posting a project or gig to instant wallet payout &mdash; built exclusively for Bangladeshi architecture studios, architects, and student designers.
           </p>
         </div>
 
@@ -640,13 +795,13 @@ export default function FeedPage() {
               <div className="w-8 h-8 rounded-full bg-paperdim border border-line flex items-center justify-center font-mono text-[12px] font-bold text-accent mb-4">
                 01
               </div>
-              <h3 className="font-display font-semibold text-[16px] text-ink mb-2">Post or Discover</h3>
+              <h3 className="font-display font-semibold text-[16px] text-ink mb-2">Post Projects or Gigs</h3>
               <p className="text-[13.5px] text-inksoft leading-relaxed">
-                Clients post design requirements with budget and deadline, or browse verified Bangladeshi architects, studios, and showcase portfolios.
+                Post a project to collab with budget and deadline, or publish a gig showcasing your architectural skills, starting price, and sample work.
               </p>
             </div>
             <div className="mt-5 pt-3 border-t border-line/60">
-              <span className="font-mono text-[11px] text-accent/90">Verified Network</span>
+              <span className="font-mono text-[11px] text-accent/90">Collab &amp; Gigs</span>
             </div>
           </div>
 
@@ -665,7 +820,7 @@ export default function FeedPage() {
               </div>
               <h3 className="font-display font-semibold text-[16px] text-ink mb-2">Direct Chat & Offers</h3>
               <p className="text-[13.5px] text-inksoft leading-relaxed">
-                Connect directly in chat, share CAD / Rhino / Revit files, align on revisions, and submit or accept custom milestone proposals.
+                Message talent directly from any gig or project, share CAD / Rhino / Revit files, and create or accept custom deals right inside chat.
               </p>
             </div>
             <div className="mt-5 pt-3 border-t border-line/60">
@@ -688,7 +843,7 @@ export default function FeedPage() {
               </div>
               <h3 className="font-display font-semibold text-[16px] text-ink mb-2">Fund Secure Escrow</h3>
               <p className="text-[13.5px] text-inksoft leading-relaxed">
-                Clients deposit funds into complete escrow protection before work begins. Money stays safe while creators work with 100% confidence.
+                Clients pay safely via bKash into platform escrow before work begins. Funds stay protected while creators deliver with 100% confidence.
               </p>
             </div>
             <div className="mt-5 pt-3 border-t border-line/60">

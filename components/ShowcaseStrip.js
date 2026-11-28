@@ -10,6 +10,8 @@ export default function ShowcaseStrip() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeSlide, setActiveSlide] = useState(0);
+  const [desktopPage, setDesktopPage] = useState(0);
+  const [desktopPaused, setDesktopPaused] = useState(false);
   const [isInteracting, setIsInteracting] = useState(false);
   const sliderRef = useRef(null);
   const pauseTimerRef = useRef(null);
@@ -19,7 +21,7 @@ export default function ShowcaseStrip() {
       .rpc("get_showcase_top", {
         p_month: null,
         p_category: null,
-        p_limit: 5,
+        p_limit: 9,
         p_offset: 0,
       })
       .then(({ data, error }) => {
@@ -62,6 +64,21 @@ export default function ShowcaseStrip() {
 
     return () => clearInterval(interval);
   }, [items.length, isInteracting]);
+
+  const desktopPages = [];
+  for (let i = 0; i < items.length; i += 3) {
+    desktopPages.push(items.slice(i, i + 3));
+  }
+  const desktopPageCount = desktopPages.length;
+
+  /* Automatic slideshow for desktop — slides 3 at a time every 4.5s unless hovered */
+  useEffect(() => {
+    if (desktopPageCount <= 1 || desktopPaused) return;
+    const interval = setInterval(() => {
+      setDesktopPage((prev) => (prev + 1) % desktopPageCount);
+    }, 4500);
+    return () => clearInterval(interval);
+  }, [desktopPageCount, desktopPaused]);
 
   const handleInteractionStart = () => {
     setIsInteracting(true);
@@ -204,11 +221,71 @@ export default function ShowcaseStrip() {
           )}
         </div>
 
-        {/* ── DESKTOP: 3-col grid (lg+) ── */}
-        <div className="hidden lg:grid grid-cols-3 gap-5">
-          {items.map((item, index) => (
-            <Card key={item.item_id || item.id} item={item} index={index} mobile={false} />
-          ))}
+        {/* ── DESKTOP: 3 cards at a time, sliding 3 at a time (lg+) ── */}
+        <div
+          className="hidden lg:block relative"
+          onMouseEnter={() => setDesktopPaused(true)}
+          onMouseLeave={() => setDesktopPaused(false)}
+        >
+          <div className="overflow-hidden">
+            <div
+              className="flex transition-transform duration-500 ease-out"
+              style={{ transform: `translateX(-${desktopPage * 100}%)` }}
+            >
+              {desktopPages.map((group, pageIdx) => (
+                <div
+                  key={pageIdx}
+                  className="w-full shrink-0 grid grid-cols-3 gap-5"
+                >
+                  {group.map((item, idx) => (
+                    <Card
+                      key={item.item_id || item.id}
+                      item={item}
+                      index={pageIdx * 3 + idx}
+                      mobile={false}
+                    />
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {desktopPageCount > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={() => setDesktopPage((p) => (p - 1 + desktopPageCount) % desktopPageCount)}
+                aria-label="Previous 3 showcases"
+                className="absolute -left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-surface/95 border border-line text-ink shadow-md flex items-center justify-center hover:border-accent hover:text-accent transition-colors z-10"
+              >
+                &lsaquo;
+              </button>
+              <button
+                type="button"
+                onClick={() => setDesktopPage((p) => (p + 1) % desktopPageCount)}
+                aria-label="Next 3 showcases"
+                className="absolute -right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-surface/95 border border-line text-ink shadow-md flex items-center justify-center hover:border-accent hover:text-accent transition-colors z-10"
+              >
+                &rsaquo;
+              </button>
+
+              <div className="flex justify-center gap-1.5 mt-4">
+                {desktopPages.map((_, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => setDesktopPage(i)}
+                    aria-label={`Showcase page ${i + 1}`}
+                    className={`rounded-full transition-all duration-200 ${
+                      i === desktopPage
+                        ? "w-5 h-1.5 bg-accent"
+                        : "w-1.5 h-1.5 bg-line hover:bg-inksoft"
+                    }`}
+                  />
+                ))}
+              </div>
+            </>
+          )}
         </div>
 
       </div>

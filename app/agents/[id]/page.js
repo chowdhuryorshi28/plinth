@@ -1,13 +1,16 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "../../../lib/supabase/client";
 import {
   Avatar,
   initials,
   IconStar,
+  IconBriefcase,
   VerificationStatusBadge,
 } from "../../../components/ui";
+import ServiceCard from "../../../components/ServiceCard";
 import { startOrOpenThread } from "../../../lib/chat";
 import ReportButton from "../../../components/ReportButton";
 import VerifiedBadge from "../../../components/VerifiedBadge";
@@ -25,6 +28,7 @@ export default function AgentPublicProfilePage() {
   const supabase = createClient();
   const [agent, setAgent] = useState(undefined);
   const [firm, setFirm] = useState(null);
+  const [services, setServices] = useState([]);
   const [portfolio, setPortfolio] = useState([]);
   const [ratings, setRatings] = useState([]);
   const [skillScores, setSkillScores] = useState([]);
@@ -111,6 +115,15 @@ export default function AgentPublicProfilePage() {
       })
       .catch(() => {});
 
+    // Fetch active services offered by this profile
+    supabase
+      .from("gigs")
+      .select("*")
+      .eq("owner_id", id)
+      .eq("status", "active")
+      .order("created_at", { ascending: false })
+      .then(({ data }) => setServices(data || []));
+
     // Fetch showcase winner badge
     supabase
       .rpc("get_winner_badge", { p_profile_id: id })
@@ -131,6 +144,26 @@ export default function AgentPublicProfilePage() {
       otherUserId: id,
       project: null,
     });
+    setStarting(false);
+    router.push(`/messages/${threadId}`);
+  }
+
+  async function messageForService(service) {
+    if (!user) { router.push("/login"); return; }
+    if (user.id === id) return;
+    setStarting(true);
+    const threadId = await startOrOpenThread(supabase, {
+      currentUserId: user.id,
+      otherUserId: id,
+      project: null,
+    });
+    if (threadId) {
+      await supabase.from("messages").insert({
+        thread_id: threadId,
+        sender_id: user.id,
+        content: `Hi! I'm interested in your service: "${service.title}".`,
+      });
+    }
     setStarting(false);
     router.push(`/messages/${threadId}`);
   }
@@ -396,6 +429,52 @@ export default function AgentPublicProfilePage() {
           />
         </div>
       </section>
+
+      {/* ── Services Offered ── */}
+      {(services.length > 0 || isSelf) && (
+        <section className="border border-line rounded-[14px] bg-surface p-6 md:p-7 space-y-5">
+          <div className="flex items-center justify-between gap-3 pb-4 border-b border-line flex-wrap">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-[10px] border border-line bg-paperdim flex items-center justify-center text-accent shrink-0">
+                <IconBriefcase size={15} />
+              </div>
+              <div>
+                <h2 className="font-display font-bold text-[18px] text-ink">Gigs</h2>
+                {services.length > 0 && (
+                  <p className="text-[12.5px] text-inksoft">{services.length} gig{services.length !== 1 ? "s" : ""} offered</p>
+                )}
+              </div>
+            </div>
+            {isSelf && (
+              <Link
+                href="/services/new"
+                className="text-[12.5px] font-medium px-3.5 py-1.5 rounded-[8px] border border-accent/40 text-accent bg-accent/10 hover:bg-accent/15 transition-colors"
+              >
+                + Post a Gig
+              </Link>
+            )}
+          </div>
+
+          {services.length === 0 ? (
+            <div className="border border-dashed border-line rounded-[10px] py-10 text-center text-inksoft bg-paperdim/30">
+              <p className="text-[13.5px]">Showcase what you&apos;re good at so clients can message you directly.</p>
+              <Link href="/services/new" className="inline-block mt-2.5 text-accent text-[13px] underline">
+                Post your first gig
+              </Link>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {services.map((svc) => (
+                <ServiceCard
+                  key={svc.id}
+                  service={{ ...svc, owner: agent }}
+                  onMessage={isSelf ? () => router.push(`/services/${svc.id}`) : messageForService}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* ── Portfolio ── */}
       <section className="border border-line rounded-[14px] bg-surface p-6 md:p-7 space-y-5">
