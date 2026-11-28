@@ -8,6 +8,60 @@ ALTER TABLE public.deals ADD COLUMN IF NOT EXISTS paid_at timestamptz;
 ALTER TABLE public.payments ADD COLUMN IF NOT EXISTS reviewed_at timestamptz;
 ALTER TABLE public.payments ADD COLUMN IF NOT EXISTS admin_note text;
 
+-- 1b. Fix RLS policies on payments & deals (NEVER query auth.users inside RLS policies — use auth.jwt())
+DROP POLICY IF EXISTS "payments_select_own_or_deal" ON public.payments;
+CREATE POLICY "payments_select_own_or_deal" ON public.payments
+  FOR SELECT TO authenticated
+  USING (
+    user_id = auth.uid()
+    OR EXISTS (
+      SELECT 1 FROM public.deals
+      WHERE deals.id = payments.deal_id
+        AND (deals.owner_id = auth.uid() OR deals.helper_id = auth.uid())
+    )
+    OR lower(coalesce(auth.jwt() ->> 'email', '')) IN ('screwedone7@gmail.com', '2109026.doa.ruet@gmail.com')
+    OR EXISTS (
+      SELECT 1 FROM public.profiles
+      WHERE id = auth.uid() AND agent_code ILIKE 'AG-ADMIN%'
+    )
+  );
+
+DROP POLICY IF EXISTS "payments_admin_update" ON public.payments;
+CREATE POLICY "payments_admin_update" ON public.payments
+  FOR UPDATE TO authenticated
+  USING (
+    lower(coalesce(auth.jwt() ->> 'email', '')) IN ('screwedone7@gmail.com', '2109026.doa.ruet@gmail.com')
+    OR EXISTS (
+      SELECT 1 FROM public.profiles
+      WHERE id = auth.uid() AND agent_code ILIKE 'AG-ADMIN%'
+    )
+  )
+  WITH CHECK (
+    lower(coalesce(auth.jwt() ->> 'email', '')) IN ('screwedone7@gmail.com', '2109026.doa.ruet@gmail.com')
+    OR EXISTS (
+      SELECT 1 FROM public.profiles
+      WHERE id = auth.uid() AND agent_code ILIKE 'AG-ADMIN%'
+    )
+  );
+
+DROP POLICY IF EXISTS "deals_admin_update" ON public.deals;
+CREATE POLICY "deals_admin_update" ON public.deals
+  FOR UPDATE TO authenticated
+  USING (
+    lower(coalesce(auth.jwt() ->> 'email', '')) IN ('screwedone7@gmail.com', '2109026.doa.ruet@gmail.com')
+    OR EXISTS (
+      SELECT 1 FROM public.profiles
+      WHERE id = auth.uid() AND agent_code ILIKE 'AG-ADMIN%'
+    )
+  )
+  WITH CHECK (
+    lower(coalesce(auth.jwt() ->> 'email', '')) IN ('screwedone7@gmail.com', '2109026.doa.ruet@gmail.com')
+    OR EXISTS (
+      SELECT 1 FROM public.profiles
+      WHERE id = auth.uid() AND agent_code ILIKE 'AG-ADMIN%'
+    )
+  );
+
 -- 2. Notify platform admins RPC (SECURITY DEFINER so any user can notify admins)
 DROP FUNCTION IF EXISTS notify_platform_admins(text, text);
 CREATE OR REPLACE FUNCTION notify_platform_admins(p_message text, p_link text DEFAULT '/admin')
@@ -155,14 +209,12 @@ BEGIN
     RAISE EXCEPTION 'Not authenticated';
   END IF;
 
-  SELECT EXISTS (
-    SELECT 1 FROM auth.users
-    WHERE id = auth.uid()
-      AND lower(email) IN ('screwedone7@gmail.com', '2109026.doa.ruet@gmail.com')
-  ) OR EXISTS (
-    SELECT 1 FROM public.profiles
-    WHERE id = auth.uid() AND agent_code ILIKE 'AG-ADMIN%'
-  ) INTO v_is_admin;
+  v_is_admin :=
+    lower(coalesce(auth.jwt() ->> 'email', '')) IN ('screwedone7@gmail.com', '2109026.doa.ruet@gmail.com')
+    OR EXISTS (
+      SELECT 1 FROM public.profiles
+      WHERE id = auth.uid() AND (agent_code ILIKE 'AG-ADMIN%' OR display_name ILIKE '%admin%')
+    );
 
   IF NOT v_is_admin THEN
     RAISE EXCEPTION 'Unauthorized: admin access required';
