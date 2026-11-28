@@ -3,6 +3,27 @@
 -- Run this in Supabase SQL Editor -> paste -> Run
 -- ============================================================
 
+-- 0. Drop any legacy trigger on deals that blocks system/admin status updates ("These deal details can only be changed by the system")
+DO $$
+DECLARE
+  r record;
+BEGIN
+  FOR r IN
+    SELECT t.tgname
+    FROM pg_trigger t
+    JOIN pg_proc p ON t.tgfoid = p.oid
+    JOIN pg_class c ON t.tgrelid = c.oid
+    JOIN pg_namespace n ON c.relnamespace = n.oid
+    WHERE n.nspname = 'public'
+      AND c.relname = 'deals'
+      AND NOT t.tgisinternal
+      AND pg_get_functiondef(p.oid) ILIKE '%These deal details can only be changed by the system%'
+  LOOP
+    EXECUTE format('DROP TRIGGER IF EXISTS %I ON public.deals', r.tgname);
+  END LOOP;
+END;
+$$;
+
 -- 1. Ensure required columns & constraints exist (prevents "column does not exist" & check constraint crashes)
 ALTER TABLE public.deals ADD COLUMN IF NOT EXISTS paid_at timestamptz;
 ALTER TABLE public.payments ADD COLUMN IF NOT EXISTS reviewed_at timestamptz;
