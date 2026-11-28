@@ -412,7 +412,7 @@ export default function FeedPage() {
 
       // Strictly exclude any direct chat projects from the public feed
       const publicProjects = (data || []).filter(
-        (p) => p.status !== "direct" && p.status !== "chat"
+        (p) => p.status !== "direct" && p.status !== "chat" && !p.is_direct
       );
 
       // Collect up to 3 images per project, in upload order.

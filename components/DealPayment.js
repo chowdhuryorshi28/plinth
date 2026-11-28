@@ -460,7 +460,8 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
         const projectTitle = proj?.title || "project";
 
         // Reopen project in feed & detail
-        await supabase.from("projects").update({ status: "open" }).eq("id", deal.project_id);
+        const { data: projRow } = await supabase.from("projects").select("is_direct").eq("id", deal.project_id).maybeSingle();
+        await supabase.from("projects").update({ status: projRow?.is_direct ? "direct" : "open" }).eq("id", deal.project_id);
 
         // Cancelled helper's offer becomes declined
         if (deal.helper_id) {

@@ -246,6 +246,7 @@ export default function PostProjectPage() {
       budget_max: max,
       budget_negotiable: form.negotiable === "negotiable",
       status: targetThreadId ? "direct" : "open",
+      ...(targetThreadId ? { is_direct: true } : {}),
     }).select().single();
 
     if (error) { setPosting(false); setSubmitError(error.message); return; }

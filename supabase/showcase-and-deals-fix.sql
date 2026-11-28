@@ -304,9 +304,9 @@ BEGIN
     RETURNING * INTO v_deal;
   END IF;
 
-  -- 5. Update thread & project budget (keep status open until payment is confirmed)
+  -- 5. Update thread & project budget (keep direct status for in-chat projects, open for public projects)
   UPDATE threads SET project_id = p_project_id WHERE id = p_thread_id;
-  UPDATE projects SET budget = p_amount, status = 'open' WHERE id = p_project_id;
+  UPDATE projects SET budget = p_amount, status = CASE WHEN is_direct OR status = 'direct' THEN 'direct' ELSE 'open' END WHERE id = p_project_id;
 
   RETURN to_jsonb(v_deal);
 END;

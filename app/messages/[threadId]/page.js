@@ -717,6 +717,7 @@ export default function ChatDetailPage() {
           budget_max: amt,
           budget_negotiable: false,
           status: "direct",
+          is_direct: true,
         })
         .select()
         .single();

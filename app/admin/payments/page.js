@@ -194,9 +194,14 @@ export default function AdminPaymentsPage() {
             .eq("id", dealId)
             .maybeSingle();
           if (dRow?.project_id) {
+            const { data: pRow } = await supabase
+              .from("projects")
+              .select("is_direct")
+              .eq("id", dRow.project_id)
+              .maybeSingle();
             await supabase
               .from("projects")
-              .update({ status: "open" })
+              .update({ status: pRow?.is_direct ? "direct" : "open" })
               .eq("id", dRow.project_id);
           }
         }

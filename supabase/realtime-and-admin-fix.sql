@@ -28,6 +28,17 @@ $$;
 ALTER TABLE public.deals ADD COLUMN IF NOT EXISTS paid_at timestamptz;
 ALTER TABLE public.payments ADD COLUMN IF NOT EXISTS reviewed_at timestamptz;
 ALTER TABLE public.payments ADD COLUMN IF NOT EXISTS admin_note text;
+ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS is_direct boolean NOT NULL DEFAULT false;
+
+-- Backfill existing in-chat projects so they never leak into the main feed
+UPDATE public.projects
+SET is_direct = true,
+    status = CASE WHEN status = 'open' THEN 'direct' ELSE status END
+WHERE status = 'direct'
+   OR id IN (
+     SELECT DISTINCT project_id FROM public.messages
+     WHERE content IS NULL AND project_id IS NOT NULL
+   );
 
 ALTER TABLE public.deals DROP CONSTRAINT IF EXISTS deals_payment_status_check;
 ALTER TABLE public.deals ADD CONSTRAINT deals_payment_status_check
@@ -308,7 +319,9 @@ BEGIN
           WHERE id = v_deal.id;
 
           IF v_deal.project_id IS NOT NULL THEN
-            UPDATE public.projects SET status = 'open' WHERE id = v_deal.project_id;
+            UPDATE public.projects
+            SET status = CASE WHEN is_direct THEN 'direct' ELSE 'open' END
+            WHERE id = v_deal.project_id;
           END IF;
         END IF;
       END IF;
@@ -328,7 +341,35 @@ $$;
 
 GRANT EXECUTE ON FUNCTION admin_review_payment(uuid, boolean, text) TO authenticated;
 
--- 5. Enable Supabase Realtime on all live tables (so notifications, messages, deals, payments, projects, gigs update without refresh)
+-- 5. Keep in-chat projects out of main feed in accept_chat_deal, cancel_unpaid_deal, respond_deal_cancel
+CREATE OR REPLACE FUNCTION public.cancel_unpaid_deal(p_deal_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_deal record;
+BEGIN
+  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Not authenticated'; END IF;
+  SELECT * INTO v_deal FROM public.deals WHERE id = p_deal_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Deal not found'; END IF;
+  IF auth.uid() != v_deal.owner_id AND auth.uid() != v_deal.helper_id THEN RAISE EXCEPTION 'Unauthorized'; END IF;
+
+  UPDATE public.deals SET status = 'cancelled', payment_status = 'cancelled'
+  WHERE id = p_deal_id AND payment_status != 'paid';
+
+  IF v_deal.project_id IS NOT NULL THEN
+    UPDATE public.projects SET status = CASE WHEN is_direct THEN 'direct' ELSE 'open' END WHERE id = v_deal.project_id;
+    UPDATE public.offers SET status = 'declined' WHERE project_id = v_deal.project_id AND agent_id = v_deal.helper_id;
+    UPDATE public.offers SET status = 'pending' WHERE project_id = v_deal.project_id AND agent_id != v_deal.helper_id;
+  END IF;
+  RETURN true;
+END;
+$$;
+GRANT EXECUTE ON FUNCTION public.cancel_unpaid_deal(uuid) TO authenticated;
+
+-- 6. Enable Supabase Realtime on all live tables (so notifications, messages, deals, payments, projects, gigs update without refresh)
 DO $$
 DECLARE
   tbl text;
