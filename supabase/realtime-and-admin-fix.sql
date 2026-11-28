@@ -3,10 +3,14 @@
 -- Run this in Supabase SQL Editor -> paste -> Run
 -- ============================================================
 
--- 1. Ensure required columns exist (prevents "column does not exist" crashes)
+-- 1. Ensure required columns & constraints exist (prevents "column does not exist" & check constraint crashes)
 ALTER TABLE public.deals ADD COLUMN IF NOT EXISTS paid_at timestamptz;
 ALTER TABLE public.payments ADD COLUMN IF NOT EXISTS reviewed_at timestamptz;
 ALTER TABLE public.payments ADD COLUMN IF NOT EXISTS admin_note text;
+
+ALTER TABLE public.deals DROP CONSTRAINT IF EXISTS deals_payment_status_check;
+ALTER TABLE public.deals ADD CONSTRAINT deals_payment_status_check
+  CHECK (payment_status IN ('unpaid', 'pending', 'paid', 'rejected', 'refunded', 'cancelled'));
 
 -- 1b. Fix RLS policies on payments & deals (NEVER query auth.users inside RLS policies — use auth.jwt())
 DROP POLICY IF EXISTS "payments_select_own_or_deal" ON public.payments;
