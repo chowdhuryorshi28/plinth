@@ -162,103 +162,24 @@ export default function ShowcaseStrip() {
   }
 
   return (
-    <section className="bg-surface border-b border-line py-7 overflow-hidden">
-      <div className="max-w-[1600px] mx-auto px-3 md:px-5">
-        <div className="lg:flex lg:items-end lg:gap-0">
-          {/* ── Left Callout: Brush Arrow + GET FEATURED EVERY MONTH (Desktop) ── */}
+    <section className="bg-surface border-b border-line py-8 overflow-hidden">
+      <div className="max-w-[1400px] mx-auto px-5 md:px-8">
+
+        {/* Section header */}
+        <div className="flex items-center justify-between gap-4 mb-6">
+          <div className="flex items-center gap-2.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" aria-hidden="true" />
+            <h2 className="font-semibold text-[15px] text-ink tracking-tight">
+              Top This Month
+            </h2>
+          </div>
           <Link
             href="/showcase"
-            className="hidden lg:flex shrink-0 w-[185px] xl:w-[205px] relative flex-col justify-end pb-0 -mr-1 group/callout select-none"
-            aria-label="Get featured every month in Showcase"
+            className="text-[12.5px] font-medium text-accent hover:opacity-70 transition-opacity shrink-0"
           >
-            {/* Dry-brush S-curve arrow pointing up-right toward the first card */}
-            <svg
-              viewBox="0 0 200 230"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              className="w-full h-auto text-inksoft/45 group-hover/callout:text-accent/70 transition-colors duration-300"
-              aria-hidden="true"
-            >
-              {/* Primary thick brush S-curve */}
-              <path
-                d="M12 222 C 44 202, 82 178, 76 156 C 70 136, 22 146, 20 118 C 18 82, 86 44, 184 22"
-                stroke="currentColor"
-                strokeWidth="10"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeOpacity="0.65"
-              />
-              {/* Dry-brush bristle texture streaks along the curve */}
-              <path
-                d="M16 218 C 47 199, 84 176, 78 155 C 72 137, 25 144, 23 117 C 21 84, 88 46, 181 24"
-                stroke="currentColor"
-                strokeWidth="4"
-                strokeLinecap="round"
-                strokeOpacity="0.45"
-              />
-              <path
-                d="M9 224 C 40 204, 79 180, 73 158 C 67 139, 19 148, 17 120 C 15 80, 84 42, 186 20"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeDasharray="18 6 9 4"
-                strokeOpacity="0.35"
-              />
-              {/* Brush-stroke arrowhead */}
-              <path
-                d="M148 14 L188 21 L160 58"
-                stroke="currentColor"
-                strokeWidth="9.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeOpacity="0.65"
-              />
-              <path
-                d="M153 18 L185 22 L163 53"
-                stroke="currentColor"
-                strokeWidth="3.5"
-                strokeLinecap="round"
-                strokeOpacity="0.4"
-              />
-            </svg>
-
-            {/* Stacked Permanent Marker text at bottom-left, overlapping the lower S-curve */}
-            <div
-              className="absolute left-1 bottom-1 leading-[0.88] pointer-events-none"
-              style={{ fontFamily: "'Permanent Marker', cursive" }}
-            >
-              <div className="text-[26px] xl:text-[29px] text-[#7C92C3] -rotate-3">
-                GET
-              </div>
-              <div className="text-[26px] xl:text-[29px] text-ink pl-1">
-                FEATURED
-              </div>
-              <div className="text-[26px] xl:text-[29px] text-[#7C92C3] pl-2 -rotate-2">
-                EVERY
-              </div>
-              <div className="text-[27px] xl:text-[30px] text-ink pl-3">
-                MONTH
-              </div>
-            </div>
+            View all →
           </Link>
-
-          {/* ── Right: Section Header + Cards ── */}
-          <div className="flex-1 min-w-0">
-            {/* Section header */}
-            <div className="flex items-center justify-between gap-4 mb-3">
-              <div className="flex items-center gap-2.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" aria-hidden="true" />
-                <h2 className="font-semibold text-[15px] text-ink tracking-tight">
-                  Top This Month
-                </h2>
-              </div>
-              <Link
-                href="/showcase"
-                className="text-[12.5px] font-medium text-accent hover:opacity-70 transition-opacity shrink-0"
-              >
-                View all →
-              </Link>
-            </div>
+        </div>
 
         {/* ── MOBILE: full-width snap carousel (hidden on lg+) ── */}
         <div className="lg:hidden">
@@ -314,7 +235,7 @@ export default function ShowcaseStrip() {
               {desktopPages.map((group, pageIdx) => (
                 <div
                   key={pageIdx}
-                  className="w-full shrink-0 grid grid-cols-3 gap-3"
+                  className="w-full shrink-0 grid grid-cols-3 gap-5"
                 >
                   {group.map((item, idx) => (
                     <Card
@@ -367,8 +288,6 @@ export default function ShowcaseStrip() {
           )}
         </div>
 
-          </div>
-        </div>
       </div>
     </section>
   );
