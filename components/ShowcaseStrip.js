@@ -163,23 +163,91 @@ export default function ShowcaseStrip() {
 
   return (
     <section className="bg-surface border-b border-line py-8 overflow-hidden">
-      <div className="max-w-[1400px] mx-auto px-5 md:px-8">
-
-        {/* Section header */}
-        <div className="flex items-center justify-between gap-4 mb-6">
-          <div className="flex items-center gap-2.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" aria-hidden="true" />
-            <h2 className="font-semibold text-[15px] text-ink tracking-tight">
-              Top This Month
-            </h2>
-          </div>
+      <div className="max-w-[1560px] mx-auto px-5 md:px-8">
+        <div className="lg:flex lg:items-center lg:gap-6">
+          {/* ── Left Callout: Sketchy Arrow + GET FEATURED EVERY MONTH (Desktop) ── */}
           <Link
             href="/showcase"
-            className="text-[12.5px] font-medium text-accent hover:opacity-70 transition-opacity shrink-0"
+            className="hidden lg:flex shrink-0 w-[160px] xl:w-[185px] relative flex-col justify-end pt-6 pb-2 group/callout select-none"
+            aria-label="Get featured every month in Showcase"
           >
-            View all →
+            {/* Hand-drawn curved S-arrow pointing up-right toward the first card */}
+            <svg
+              viewBox="0 0 180 230"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              className="w-full h-auto text-inksoft/45 group-hover/callout:text-accent/70 transition-colors duration-300"
+              aria-hidden="true"
+            >
+              {/* Main sketchy S-curve shaft */}
+              <path
+                d="M16 218 C 36 196, 62 172, 68 152 C 74 134, 24 142, 22 114 C 20 82, 76 42, 162 24"
+                stroke="currentColor"
+                strokeWidth="4.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M20 215 C 40 194, 65 170, 70 151 C 75 135, 27 140, 25 113 C 23 84, 79 45, 159 26"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeOpacity="0.6"
+              />
+              {/* Arrowhead */}
+              <path
+                d="M132 14 L165 23 L142 54"
+                stroke="currentColor"
+                strokeWidth="4.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M136 18 L162 24 L145 50"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeOpacity="0.6"
+              />
+            </svg>
+
+            {/* Stacked handwritten text overlaid across lower curve */}
+            <div
+              className="absolute left-2 bottom-4 leading-[0.98] tracking-tight pointer-events-none"
+              style={{ fontFamily: "'Architects Daughter', cursive" }}
+            >
+              <div className="text-[22px] xl:text-[25px] font-bold text-[#7C92C3] -rotate-3">
+                GET
+              </div>
+              <div className="text-[23px] xl:text-[26px] font-bold text-ink pl-1">
+                FEATURED
+              </div>
+              <div className="text-[22px] xl:text-[25px] font-bold text-[#7C92C3] pl-2 -rotate-2">
+                EVERY
+              </div>
+              <div className="text-[24px] xl:text-[27px] font-bold text-ink pl-3">
+                MONTH
+              </div>
+            </div>
           </Link>
-        </div>
+
+          {/* ── Right: Section Header + Cards ── */}
+          <div className="flex-1 min-w-0">
+            {/* Section header */}
+            <div className="flex items-center justify-between gap-4 mb-6">
+              <div className="flex items-center gap-2.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" aria-hidden="true" />
+                <h2 className="font-semibold text-[15px] text-ink tracking-tight">
+                  Top This Month
+                </h2>
+              </div>
+              <Link
+                href="/showcase"
+                className="text-[12.5px] font-medium text-accent hover:opacity-70 transition-opacity shrink-0"
+              >
+                View all →
+              </Link>
+            </div>
 
         {/* ── MOBILE: full-width snap carousel (hidden on lg+) ── */}
         <div className="lg:hidden">
@@ -288,6 +356,8 @@ export default function ShowcaseStrip() {
           )}
         </div>
 
+          </div>
+        </div>
       </div>
     </section>
   );
