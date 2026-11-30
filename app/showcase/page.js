@@ -370,7 +370,7 @@ export default function ShowcasePage() {
       )}
 
       {/* ── Main Content Container ── */}
-      <main className="max-w-7xl mx-auto px-5 md:px-8 py-8">
+      <main className="max-w-[1600px] mx-auto px-5 md:px-8 py-8">
         {/* Error State */}
         {error && (
           <div className="mb-6 p-4 rounded-[10px] bg-red-500/10 border border-red-500/30 text-red-500 text-[13.5px] flex items-center justify-between gap-4">
@@ -386,7 +386,7 @@ export default function ShowcasePage() {
 
         {/* Loading State */}
         {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4 md:gap-5">
             {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
               <div
                 key={i}
@@ -538,7 +538,7 @@ export default function ShowcasePage() {
           </div>
         ) : (
           /* ── Grid of Showcase Cards ── */
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4 md:gap-5">
             {items.map((item, index) => {
               const itemId = item.item_id || item.id;
               const rankNumber = activeTab === "top" ? (item.rank ? Number(item.rank) : index + 1) : null;

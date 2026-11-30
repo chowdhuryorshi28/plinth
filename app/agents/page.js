@@ -36,6 +36,8 @@ export default function ExpertsDirectoryPage() {
   const [minRating, setMinRating] = useState(0);
   const [portfolioCategory, setPortfolioCategory] = useState("");
   const [availabilityOnly, setAvailabilityOnly] = useState(false);
+  const [firmsOnly, setFirmsOnly] = useState(false);
+  const [firmsMap, setFirmsMap] = useState({});
   const [sortBy, setSortBy] = useState("best_match");
 
   const [viewingPortfolio, setViewingPortfolio] = useState(null);
@@ -72,7 +74,7 @@ export default function ExpertsDirectoryPage() {
       // Query 1: Fetch profiles (all accounts visible, even without ratings or portfolios)
       const { data: profilesData, error: profilesErr } = await supabase
         .from("profiles")
-        .select("id, display_name, avatar_url, specialty, bio, skills, rating_sum, rating_count, completed_count, verification_status, email_verified, featured_portfolio_id, created_at, available_for_work")
+        .select("id, display_name, avatar_url, specialty, bio, skills, rating_sum, rating_count, completed_count, verification_status, email_verified, featured_portfolio_id, created_at, available_for_work, account_type")
         .order("rating_sum", { ascending: false, nullsFirst: false })
         .range(from, to);
 
@@ -87,6 +89,19 @@ export default function ExpertsDirectoryPage() {
       }
 
       const expertIds = newProfiles.map((p) => p.id);
+
+      // Query 1b: Batch firms lookup so we know which profiles are firms
+      const { data: firmsData } = await supabase
+        .from("firms")
+        .select("profile_id, company_name")
+        .in("profile_id", expertIds);
+      if (firmsData && firmsData.length > 0) {
+        setFirmsMap((prev) => {
+          const next = { ...prev };
+          firmsData.forEach((f) => { next[f.profile_id] = f; });
+          return next;
+        });
+      }
 
       // Query 2: Batch portfolios for these experts
       const { data: portfoliosData } = await supabase
@@ -190,6 +205,7 @@ export default function ExpertsDirectoryPage() {
     minRating > 0 ||
     portfolioCategory ||
     availabilityOnly ||
+    firmsOnly ||
     sortBy !== "best_match"
   );
 
@@ -199,6 +215,7 @@ export default function ExpertsDirectoryPage() {
     setMinRating(0);
     setPortfolioCategory("");
     setAvailabilityOnly(false);
+    setFirmsOnly(false);
     setSortBy("best_match");
   }
 
@@ -221,6 +238,12 @@ export default function ExpertsDirectoryPage() {
       // Availability filter
       if (availabilityOnly) {
         if (!item.available_for_work) return false;
+      }
+
+      // Firms only filter
+      if (firmsOnly) {
+        const isFirm = item.account_type === "firm" || !!firmsMap[item.id];
+        if (!isFirm) return false;
       }
 
       // Minimum rating filter
@@ -314,7 +337,7 @@ export default function ExpertsDirectoryPage() {
       // Experts with no ratings or portfolios still appear cleanly
       return blendScore(b) - blendScore(a);
     });
-  }, [experts, query, category, minRating, portfolioCategory, availabilityOnly, sortBy, skillScoresMap, portfoliosMap, portfolioCatsMap]);
+  }, [experts, query, category, minRating, portfolioCategory, availabilityOnly, firmsOnly, firmsMap, sortBy, skillScoresMap, portfoliosMap, portfolioCatsMap]);
 
   return (
     <div className="max-w-6xl mx-auto px-5 md:px-8 py-8 space-y-8">
@@ -426,19 +449,31 @@ export default function ExpertsDirectoryPage() {
             </select>
           </div>
 
-          {/* Availability Toggle */}
-          <div className="flex flex-col justify-end">
+          {/* Availability & Firms Toggles */}
+          <div className="flex items-end gap-2">
             <button
               type="button"
               onClick={() => setAvailabilityOnly(!availabilityOnly)}
-              className={`w-full h-11 px-3 rounded-[8px] border text-[13px] font-medium flex items-center justify-center gap-2 transition-all ${
+              className={`flex-1 h-11 px-3 rounded-[8px] border text-[13px] font-medium flex items-center justify-center gap-2 transition-all ${
                 availabilityOnly
                   ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-500"
                   : "border-line bg-surface text-inksoft hover:text-ink hover:border-ink/40"
               }`}
             >
               <span className={`w-2 h-2 rounded-full ${availabilityOnly ? "bg-emerald-500" : "bg-inksoft/40"}`} />
-              <span>Available now</span>
+              <span>Available</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setFirmsOnly(!firmsOnly)}
+              className={`flex-1 h-11 px-3 rounded-[8px] border text-[13px] font-medium flex items-center justify-center gap-2 transition-all ${
+                firmsOnly
+                  ? "border-accent/60 bg-accent/10 text-accent"
+                  : "border-line bg-surface text-inksoft hover:text-ink hover:border-ink/40"
+              }`}
+            >
+              <span className={`w-2 h-2 rounded-full ${firmsOnly ? "bg-accent" : "bg-inksoft/40"}`} />
+              <span>Firms only</span>
             </button>
           </div>
         </div>
