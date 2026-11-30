@@ -44,7 +44,27 @@ ALTER TABLE public.deals DROP CONSTRAINT IF EXISTS deals_payment_status_check;
 ALTER TABLE public.deals ADD CONSTRAINT deals_payment_status_check
   CHECK (payment_status IS NULL OR payment_status IN ('unpaid', 'pending', 'paid', 'rejected', 'refunded', 'cancelled', 'failed', 'held', 'released')) NOT VALID;
 
--- 1b. Fix RLS policies on payments & deals (NEVER query auth.users inside RLS policies — use auth.jwt())
+-- 1b. Drop ANY existing RLS policies on payment/deal tables that reference auth.users (prevents "permission denied for table users")
+DO $$
+DECLARE
+  r record;
+BEGIN
+  FOR r IN
+    SELECT tablename, policyname
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename IN ('payments', 'deals', 'projects', 'notifications', 'messages', 'offers', 'deal_requests')
+      AND (
+        coalesce(qual, '') ILIKE '%auth.users%'
+        OR coalesce(with_check, '') ILIKE '%auth.users%'
+      )
+  LOOP
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', r.policyname, r.tablename);
+  END LOOP;
+END;
+$$;
+
+-- 1c. Recreate clean RLS policies on payments & deals using auth.jwt() (NEVER auth.users)
 DROP POLICY IF EXISTS "payments_select_own_or_deal" ON public.payments;
 CREATE POLICY "payments_select_own_or_deal" ON public.payments
   FOR SELECT TO authenticated
