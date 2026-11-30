@@ -33,7 +33,7 @@ INSERT INTO platform_settings (key, value)
 VALUES 
   ('vote_min_account_days', '0'),
   ('vote_daily_limit', '50'),
-  ('vote_jury_weight', '5')
+  ('vote_jury_weight', '1')
 ON CONFLICT (key) DO UPDATE
 SET value = EXCLUDED.value;
 
@@ -151,12 +151,8 @@ BEGIN
     RETURN jsonb_build_object('ok', false, 'reason', 'own_piece');
   END IF;
 
-  -- 7. Weight
-  IF v_voter.verification_status = 'verified' OR v_is_admin THEN
-    v_weight := v_jury_weight;
-  ELSE
-    v_weight := 1;
-  END IF;
+  -- 7. Equal vote weight (1 vote = 1 vote for everyone)
+  v_weight := 1;
 
   -- 8. Upsert vote for this month
   INSERT INTO portfolio_votes (item_id, voter_id, weight, cast_at, month_key, voided)

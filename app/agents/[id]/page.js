@@ -11,7 +11,7 @@ import {
   VerificationStatusBadge,
 } from "../../../components/ui";
 import ServiceCard from "../../../components/ServiceCard";
-import { startOrOpenThread } from "../../../lib/chat";
+import { startOrOpenThread, startGigProjectChat } from "../../../lib/chat";
 import ReportButton from "../../../components/ReportButton";
 import VerifiedBadge from "../../../components/VerifiedBadge";
 import PortfolioViewer from "../../../components/PortfolioViewer";
@@ -152,20 +152,17 @@ export default function AgentPublicProfilePage() {
     if (!user) { router.push("/login"); return; }
     if (user.id === id) return;
     setStarting(true);
-    const threadId = await startOrOpenThread(supabase, {
-      currentUserId: user.id,
-      otherUserId: id,
-      project: null,
-    });
-    if (threadId) {
-      await supabase.from("messages").insert({
-        thread_id: threadId,
-        sender_id: user.id,
-        content: `Hi! I'm interested in your service: "${service.title}".`,
+    try {
+      const threadId = await startGigProjectChat(supabase, {
+        currentUserId: user.id,
+        gig: service,
       });
+      setStarting(false);
+      if (threadId) router.push(`/messages/${threadId}`);
+    } catch (err) {
+      console.error("Gig DM error:", err);
+      setStarting(false);
     }
-    setStarting(false);
-    router.push(`/messages/${threadId}`);
   }
 
   async function handleAdminDeleteAccount() {

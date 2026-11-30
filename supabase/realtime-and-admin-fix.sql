@@ -369,7 +369,14 @@ END;
 $$;
 GRANT EXECUTE ON FUNCTION public.cancel_unpaid_deal(uuid) TO authenticated;
 
--- 6. Enable Supabase Realtime on all live tables (so notifications, messages, deals, payments, projects, gigs update without refresh)
+-- 6. Equal showcase vote weight (1 vote = 1 vote for everyone)
+INSERT INTO public.platform_settings (key, value)
+VALUES ('vote_jury_weight', '1')
+ON CONFLICT (key) DO UPDATE SET value = '1';
+
+UPDATE public.portfolio_votes SET weight = 1 WHERE weight IS DISTINCT FROM 1;
+
+-- 7. Enable Supabase Realtime on all live tables (so notifications, messages, deals, payments, projects, gigs update without refresh)
 DO $$
 DECLARE
   tbl text;

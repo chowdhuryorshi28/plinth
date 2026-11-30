@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "../../../lib/supabase/client";
 import { Avatar, initials, IconStar, money, PrimaryButton } from "../../../components/ui";
-import { startOrOpenThread } from "../../../lib/chat";
+import { startGigProjectChat } from "../../../lib/chat";
 
 const DELIVERY_LABEL = (days) => {
   if (days === 1) return "1 day";
@@ -60,21 +60,17 @@ export default function ServiceDetailPage({ params }) {
     if (user.id === service.owner_id) return;
     setContacting(true);
 
-    const threadId = await startOrOpenThread(supabase, {
-      currentUserId: user.id,
-      otherUserId: service.owner_id,
-      project: null,
-    });
-
-    if (threadId) {
-      await supabase.from("messages").insert({
-        thread_id: threadId,
-        sender_id: user.id,
-        content: `Hi! I'm interested in your service: "${service.title}" (starting at ${money(service.starting_price)}).`,
+    try {
+      const threadId = await startGigProjectChat(supabase, {
+        currentUserId: user.id,
+        gig: service,
       });
       setContacting(false);
-      router.push(`/messages/${threadId}`);
-    } else {
+      if (threadId) {
+        router.push(`/messages/${threadId}`);
+      }
+    } catch (err) {
+      console.error("Gig DM error:", err);
       setContacting(false);
     }
   }

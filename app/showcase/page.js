@@ -467,11 +467,24 @@ export default function ShowcasePage() {
 
                           {/* Top Rank Badge */}
                           <div className="absolute top-3.5 left-3.5 sm:top-4 sm:left-4 z-20">
-                            <span className="px-3 py-1 rounded-full bg-gradient-to-r from-amber-400 to-amber-600 text-black font-mono text-[11.5px] font-extrabold shadow-lg flex items-center gap-1.5">
-                              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
-                                <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16M10 14.66V17c0 .55-.45 1-1 1H8c-.55 0-1 .45-1 1v1c0 .55.45 1 1 1h8c.55 0 1-.45 1-1v-1c0-.55-.45-1-1-1h-1c-.55 0-1-.45-1-1v-2.34M6 4h12v5a6 6 0 0 1-12 0V4z"/>
+                            <span className={`px-2.5 py-1 rounded-[8px] bg-black/80 backdrop-blur-md font-mono text-[11px] font-bold tracking-wider shadow-lg flex items-center gap-1.5 border ${
+                              Number(w.rank) === 1
+                                ? "border-amber-400/60 text-amber-300"
+                                : Number(w.rank) === 2
+                                  ? "border-slate-300/50 text-slate-200"
+                                  : "border-orange-400/50 text-orange-300"
+                            }`}>
+                              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                {Number(w.rank) === 1 ? (
+                                  <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z" fill="currentColor" fillOpacity="0.25" />
+                                ) : (
+                                  <>
+                                    <circle cx="12" cy="9" r="5" fill="currentColor" fillOpacity="0.2" />
+                                    <path d="M9 13.5 7 22l5-2.5L17 22l-2-8.5" />
+                                  </>
+                                )}
                               </svg>
-                              #{w.rank}
+                              0{w.rank}
                             </span>
                           </div>
 

@@ -20,39 +20,44 @@ export default function ShowcaseCard({
   const isOwner = user && user.id === item.owner_id;
   const isPdf = isPdfItem(item);
 
-  // Rank badge styling
+  // Professional architectural rank badge styling
   const getRankBadge = () => {
     if (!rank || rank > 10) return null;
-    const MedalIcon = () => (
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-        <circle cx="12" cy="8" r="7"/>
-        <polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/>
-      </svg>
-    );
 
     if (rank === 1) {
       return (
-        <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-400 via-amber-300 to-yellow-500 text-black font-mono text-[11px] font-extrabold shadow-md flex items-center gap-1.5">
-          <MedalIcon /> #{rank}
+        <span className="px-2.5 py-1 rounded-[8px] bg-black/80 backdrop-blur-md border border-amber-400/60 text-amber-300 font-mono text-[11px] font-bold tracking-wider shadow-lg flex items-center gap-1.5">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z" fill="currentColor" fillOpacity="0.25" />
+          </svg>
+          01
         </span>
       );
     }
     if (rank === 2) {
       return (
-        <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-slate-200 via-gray-100 to-slate-300 text-black font-mono text-[11px] font-extrabold shadow-md flex items-center gap-1.5">
-          <MedalIcon /> #{rank}
+        <span className="px-2.5 py-1 rounded-[8px] bg-black/80 backdrop-blur-md border border-slate-300/50 text-slate-200 font-mono text-[11px] font-bold tracking-wider shadow-lg flex items-center gap-1.5">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="9" r="5" fill="currentColor" fillOpacity="0.2" />
+            <path d="M9 13.5 7 22l5-2.5L17 22l-2-8.5" />
+          </svg>
+          02
         </span>
       );
     }
     if (rank === 3) {
       return (
-        <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-600 to-amber-700 text-white font-mono text-[11px] font-extrabold shadow-md flex items-center gap-1.5">
-          <MedalIcon /> #{rank}
+        <span className="px-2.5 py-1 rounded-[8px] bg-black/80 backdrop-blur-md border border-orange-400/50 text-orange-300 font-mono text-[11px] font-bold tracking-wider shadow-lg flex items-center gap-1.5">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="9" r="5" fill="currentColor" fillOpacity="0.2" />
+            <path d="M9 13.5 7 22l5-2.5L17 22l-2-8.5" />
+          </svg>
+          03
         </span>
       );
     }
     return (
-      <span className="px-2.5 py-0.5 rounded-full bg-black/65 text-white/95 font-mono text-[10.5px] font-bold border border-white/20 backdrop-blur-md shadow-sm">
+      <span className="px-2.5 py-1 rounded-[8px] bg-black/75 backdrop-blur-md border border-white/20 text-white/90 font-mono text-[10.5px] font-semibold tracking-wider shadow-sm">
         #{rank}
       </span>
     );

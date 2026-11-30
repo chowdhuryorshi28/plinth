@@ -163,8 +163,8 @@ export default function VoteButton({
     }
 
     const nextVoted = !voted;
-    const juryWeight = profile?.verification_status === "verified" ? 5 : 1;
-    const delta = nextVoted ? juryWeight : -juryWeight;
+    const juryWeight = 1;
+    const delta = nextVoted ? 1 : -1;
 
     // Optimistic UI updates
     setVoted(nextVoted);
