@@ -271,7 +271,7 @@ export default function ShowcasePage() {
     <div className="w-full min-h-screen bg-paper pb-20">
       {/* ── Hero Banner ── */}
       <section className="relative w-full border-b border-line overflow-hidden sheet bg-surface/50">
-        <div className="max-w-7xl mx-auto px-5 md:px-8 py-12 md:py-16">
+        <div className="w-full px-4 sm:px-5 lg:px-6 py-12 md:py-16">
           <div className="max-w-2xl">
             <span className="inline-flex items-center gap-2 font-mono text-[12px] text-accent border border-accent/30 bg-accentsoft px-3 py-1 rounded-full mb-4">
               <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" aria-hidden="true"></span>
@@ -310,7 +310,7 @@ export default function ShowcasePage() {
       {/* ── Category Chips (Only visible in "category" tab) ── */}
       {activeTab === "category" && (
         <div className="border-b border-line bg-surface/80 sticky top-16 z-20 backdrop-blur">
-          <div className="max-w-7xl mx-auto px-5 md:px-8 py-3 flex gap-2 overflow-x-auto no-scrollbar">
+          <div className="w-full px-4 sm:px-5 lg:px-6 py-3 flex gap-2 overflow-x-auto no-scrollbar">
             <button
               onClick={() => setSelectedCategory("All")}
               className={`shrink-0 text-[12.5px] font-medium px-3.5 py-1.5 rounded-full border transition-colors ${
@@ -341,7 +341,7 @@ export default function ShowcasePage() {
       {/* ── University Chips (Only visible in "university" tab) ── */}
       {activeTab === "university" && (
         <div className="border-b border-line bg-surface/80 sticky top-16 z-20 backdrop-blur">
-          <div className="max-w-7xl mx-auto px-5 md:px-8 py-3 flex gap-2 overflow-x-auto no-scrollbar">
+          <div className="w-full px-4 sm:px-5 lg:px-6 py-3 flex gap-2 overflow-x-auto no-scrollbar">
             <button
               onClick={() => setSelectedUniversity("All")}
               className={`shrink-0 text-[12.5px] font-medium px-3.5 py-1.5 rounded-full border transition-colors ${
@@ -370,7 +370,7 @@ export default function ShowcasePage() {
       )}
 
       {/* ── Main Content Container ── */}
-      <main className="max-w-[1600px] mx-auto px-5 md:px-8 py-8">
+      <main className="w-full px-4 sm:px-5 lg:px-6 py-8">
         {/* Error State */}
         {error && (
           <div className="mb-6 p-4 rounded-[10px] bg-red-500/10 border border-red-500/30 text-red-500 text-[13.5px] flex items-center justify-between gap-4">
@@ -386,7 +386,7 @@ export default function ShowcasePage() {
 
         {/* Loading State */}
         {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4 md:gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-5">
             {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
               <div
                 key={i}
@@ -538,7 +538,7 @@ export default function ShowcasePage() {
           </div>
         ) : (
           /* ── Grid of Showcase Cards ── */
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4 md:gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-5">
             {items.map((item, index) => {
               const itemId = item.item_id || item.id;
               const rankNumber = activeTab === "top" ? (item.rank ? Number(item.rank) : index + 1) : null;
