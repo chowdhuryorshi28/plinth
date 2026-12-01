@@ -199,6 +199,9 @@ export default function ChatDetailPage() {
           if (payload.new.sender_id !== user.id) {
             supabase.from("messages").update({ read_at: new Date().toISOString() }).eq("id", payload.new.id).then(() => {});
           }
+          if (payload.new.content?.includes("Payment confirmed by platform") || payload.new.content?.includes("[CANCEL_")) {
+            loadDeal();
+          }
           if (payload.new.content?.startsWith("💼")) {
             // Partner updated the offer, reload offers for cards
             const otherAgentId = thread.owner_id === user.id ? thread.helper_id : thread.owner_id;
@@ -224,6 +227,13 @@ export default function ChatDetailPage() {
           if (payload.new?.thread_id === thread.id || payload.old?.thread_id === thread.id) {
             loadDeal();
           }
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "payments" },
+        () => {
+          loadDeal();
         }
       )
       .on(

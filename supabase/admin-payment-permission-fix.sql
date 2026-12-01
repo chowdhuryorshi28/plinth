@@ -93,7 +93,6 @@ BEGIN
     -- Approve: mark payment approved
     UPDATE public.payments
     SET status = 'approved',
-        payment_status = 'approved',
         admin_note = trim(p_note),
         reviewed_at = now()
     WHERE id = p_payment_id;
@@ -144,7 +143,6 @@ BEGIN
     -- Reject: mark payment rejected
     UPDATE public.payments
     SET status = 'rejected',
-        payment_status = 'rejected',
         admin_note = trim(p_note),
         reviewed_at = now()
     WHERE id = p_payment_id;
@@ -251,4 +249,33 @@ DROP INDEX IF EXISTS public.payments_trx_unique;
 CREATE UNIQUE INDEX IF NOT EXISTS payments_trx_unique
   ON public.payments (trx_id)
   WHERE status IN ('pending', 'approved', 'verified');
+
+-- 7. Sync any existing deals whose payment was already approved/verified
+UPDATE public.deals d
+SET status = 'accepted',
+    payment_status = 'paid',
+    paid_at = COALESCE(d.paid_at, p.reviewed_at, now())
+FROM public.payments p
+WHERE p.deal_id = d.id
+  AND p.status IN ('approved', 'verified')
+  AND (d.status = 'awaiting_payment' OR d.payment_status IS DISTINCT FROM 'paid');
+
+-- 8. Enable Realtime on deals & payments so chat UI updates instantly on approval
+DO $$
+DECLARE
+  tbl text;
+  tables text[] := ARRAY['deals', 'payments', 'messages', 'notifications', 'deal_requests'];
+BEGIN
+  FOREACH tbl IN ARRAY tables LOOP
+    IF to_regclass('public.' || tbl) IS NOT NULL THEN
+      EXECUTE format('ALTER TABLE public.%I REPLICA IDENTITY FULL', tbl);
+      BEGIN
+        EXECUTE format('ALTER PUBLICATION supabase_realtime ADD TABLE public.%I', tbl);
+      EXCEPTION WHEN duplicate_object THEN
+        NULL;
+      END;
+    END IF;
+  END LOOP;
+END;
+$$;
 

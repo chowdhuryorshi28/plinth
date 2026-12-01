@@ -103,11 +103,15 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
     let stale = false;
     supabase.from("platform_settings").select("value").eq("key", "bkash_number").maybeSingle()
       .then(({ data }) => { if (!stale) setBkashNumber(data?.value || ""); });
-    if (isOwner) {
-      supabase.from("payments").select("*").eq("deal_id", deal.id)
-        .order("created_at", { ascending: false }).limit(1).maybeSingle()
-        .then(({ data }) => { if (!stale) setLastPayment(data || null); });
-    }
+    supabase.from("payments").select("*").eq("deal_id", deal.id)
+      .order("created_at", { ascending: false }).limit(1).maybeSingle()
+      .then(({ data }) => {
+        if (stale) return;
+        if (isOwner) setLastPayment(data || null);
+        if (data && (data.status === "approved" || data.status === "verified")) {
+          onDealChange({ ...deal, status: "accepted", payment_status: "paid" });
+        }
+      });
 
     loadRequests();
 
@@ -127,8 +131,11 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
         "postgres_changes",
         { event: "*", schema: "public", table: "payments", filter: `deal_id=eq.${deal.id}` },
         (payload) => {
-          if (payload.new && isOwner) {
-            setLastPayment(payload.new);
+          if (payload.new && !stale) {
+            if (isOwner) setLastPayment(payload.new);
+            if (payload.new.status === "approved" || payload.new.status === "verified") {
+              onDealChange({ ...deal, status: "accepted", payment_status: "paid" });
+            }
           }
         }
       )
@@ -155,7 +162,9 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
         { event: "INSERT", schema: "public", table: "messages", filter: `thread_id=eq.${deal.thread_id}` },
         (payload) => {
           const content = payload.new?.content || "";
-          if (content.includes("[CANCEL_ACCEPTED]")) {
+          if (content.includes("Payment confirmed by platform")) {
+            onDealChange({ ...deal, status: "accepted", payment_status: "paid" });
+          } else if (content.includes("[CANCEL_ACCEPTED]")) {
             onDealChange({ ...deal, status: "cancelled", payment_status: "cancelled" });
             loadRequests();
           } else if (content.includes("[CANCEL_")) {
