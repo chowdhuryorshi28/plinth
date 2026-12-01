@@ -213,15 +213,44 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
     const cleanTrxId = trx.trim();
     const cleanSender = sender.trim();
 
+    const isDupTrxError = (err) => {
+      const msg = (err?.message || "").toLowerCase();
+      return err?.code === "23505" || msg.includes("payments_trx_unique") || msg.includes("duplicate key");
+    };
+
+    const handleDupTrxRecovery = async () => {
+      // Check if this TrxID is already pending for THIS deal (e.g. double-submit / partial retry)
+      const { data: existing } = await supabase
+        .from("payments")
+        .select("id, deal_id, status")
+        .eq("trx_id", cleanTrxId)
+        .maybeSingle();
+
+      if (existing && existing.deal_id === deal.id && existing.status === "pending") {
+        await supabase
+          .from("deals")
+          .update({ payment_status: "pending", status: "awaiting_payment" })
+          .eq("id", deal.id);
+        return true;
+      }
+      setError("This bKash TrxID has already been used. Please check your TrxID or enter a new one.");
+      setBusy(false);
+      return false;
+    };
+
     // 1. Try RPC first
     let rpcSuccess = false;
     try {
-      const { data: rpcData, error: rpcError } = await supabase.rpc("submit_deal_payment", {
+      const { error: rpcError } = await supabase.rpc("submit_deal_payment", {
         p_deal_id: deal.id,
         p_trx_id: cleanTrxId,
         p_sender: cleanSender,
       });
       if (!rpcError) {
+        rpcSuccess = true;
+      } else if (isDupTrxError(rpcError)) {
+        const recovered = await handleDupTrxRecovery();
+        if (!recovered) return;
         rpcSuccess = true;
       } else {
         console.warn("submit_deal_payment RPC failed, trying fallback:", rpcError.message);
@@ -246,19 +275,29 @@ export default function DealPayment({ deal, user, supabase, otherName, onDealCha
         });
 
         if (insErr) {
-          const { error: retryErr } = await supabase.from("payments").insert({
-            deal_id: deal.id,
-            user_id: user.id,
-            purpose: "deal",
-            amount: deal.amount,
-            trx_id: cleanTrxId,
-            sender_number: cleanSender,
-            status: "pending",
-          });
-          if (retryErr) {
-            setError(retryErr.message);
-            setBusy(false);
-            return;
+          if (isDupTrxError(insErr)) {
+            const recovered = await handleDupTrxRecovery();
+            if (!recovered) return;
+          } else {
+            const { error: retryErr } = await supabase.from("payments").insert({
+              deal_id: deal.id,
+              user_id: user.id,
+              purpose: "deal",
+              amount: deal.amount,
+              trx_id: cleanTrxId,
+              sender_number: cleanSender,
+              status: "pending",
+            });
+            if (retryErr) {
+              if (isDupTrxError(retryErr)) {
+                const recovered = await handleDupTrxRecovery();
+                if (!recovered) return;
+              } else {
+                setError(retryErr.message);
+                setBusy(false);
+                return;
+              }
+            }
           }
         }
 

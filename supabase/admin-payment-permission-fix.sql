@@ -243,3 +243,12 @@ CREATE POLICY "deals_admin_update" ON public.deals
     OR owner_id = auth.uid()
     OR helper_id = auth.uid()
   );
+
+-- 6. Replace global payments_trx_unique constraint with a partial unique index
+-- so rejected/cancelled payments don't permanently block a TrxID, while active ones stay unique.
+ALTER TABLE public.payments DROP CONSTRAINT IF EXISTS payments_trx_unique;
+DROP INDEX IF EXISTS public.payments_trx_unique;
+CREATE UNIQUE INDEX IF NOT EXISTS payments_trx_unique
+  ON public.payments (trx_id)
+  WHERE status IN ('pending', 'approved', 'verified');
+
