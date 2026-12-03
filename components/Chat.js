@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "../lib/supabase/client";
 import { Avatar, initials, money } from "./ui";
+import { detectBlockedContact, maskBlockedContacts } from "../lib/contactFilter";
 
 export default function ProjectChat({ project }) {
   const supabase = createClient();
@@ -12,6 +13,7 @@ export default function ProjectChat({ project }) {
   const [messages, setMessages] = useState([]);
   const [deal, setDeal] = useState(null);
   const [text, setText] = useState("");
+  const [contactWarning, setContactWarning] = useState("");
   const [amount, setAmount] = useState("");
   const [sending, setSending] = useState(false);
   const bottomRef = useRef(null);
@@ -90,13 +92,22 @@ export default function ProjectChat({ project }) {
 
   async function sendMessage() {
     if (!text.trim() || !activeThread || sending) return;
-    setSending(true);
     const content = text.trim();
+    const check = detectBlockedContact(content);
+    if (check.blocked) {
+      setContactWarning(check.message);
+      return;
+    }
+    setContactWarning("");
+    setSending(true);
     setText("");
     const { error } = await supabase
       .from("messages")
       .insert({ thread_id: activeThread.id, sender_id: user.id, content });
-    if (!error) {
+    if (error) {
+      setText(content);
+      setContactWarning(error.message || "Message blocked. Please keep all deals on Plinth.");
+    } else {
       const { data } = await supabase
         .from("messages")
         .select("*")
@@ -248,7 +259,7 @@ export default function ProjectChat({ project }) {
                   mine ? "bg-accent text-white rounded-br-[3px]" : "bg-paperdim text-ink rounded-bl-[3px]"
                 }`}
               >
-                {m.content}
+                {maskBlockedContacts(m.content)}
               </div>
               <span className="text-[10.5px] text-inksoft mt-1 px-1">{fmtTime(m.created_at)}</span>
             </div>
@@ -257,18 +268,32 @@ export default function ProjectChat({ project }) {
         <div ref={bottomRef} />
       </div>
 
+      {contactWarning && (
+        <div className="px-4 py-2 border-t border-red-500/30 bg-red-500/10 text-red-500 text-[12px] flex items-center justify-between gap-2">
+          <span>⛔ {contactWarning}</span>
+          <button type="button" onClick={() => setContactWarning("")} className="text-[12px] font-bold">✕</button>
+        </div>
+      )}
+
       {/* Input */}
       <div className="flex items-center gap-2 px-4 py-3 border-t border-line">
         <input
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            const val = e.target.value;
+            setText(val);
+            const liveCheck = detectBlockedContact(val);
+            setContactWarning(liveCheck.blocked ? liveCheck.message : "");
+          }}
           onKeyDown={(e) => e.key === "Enter" && sendMessage()}
-          placeholder="Type a message…"
-          className="flex-1 border border-line rounded-full px-4 py-2 text-[13.5px] text-ink bg-paper focus:outline-none focus:border-accent"
+          placeholder="Type a message… (keep deals on Plinth)"
+          className={`flex-1 border rounded-full px-4 py-2 text-[13.5px] text-ink bg-paper focus:outline-none ${
+            contactWarning ? "border-red-500 bg-red-500/5" : "border-line focus:border-accent"
+          }`}
         />
         <button
           onClick={sendMessage}
-          disabled={!text.trim() || sending}
+          disabled={!text.trim() || sending || !!contactWarning}
           className="bg-accent text-white text-[13px] font-medium px-4 py-2 rounded-full disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90 transition-opacity"
         >
           Send

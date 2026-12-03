@@ -9,6 +9,7 @@ import DealPanel from "../../../components/DealPanel";
 import DealPayment from "../../../components/DealPayment";
 import ReportButton from "../../../components/ReportButton";
 import SkillScores from "../../../components/SkillScores";
+import { detectBlockedContact, maskBlockedContacts } from "../../../lib/contactFilter";
 
 export default function ChatDetailPage() {
   const { threadId } = useParams();
@@ -24,6 +25,7 @@ export default function ChatDetailPage() {
   const [cancelledProjectIds, setCancelledProjectIds] = useState(() => new Set());
   const [dealProjectTitle, setDealProjectTitle] = useState("");
   const [text, setText] = useState("");
+  const [contactWarning, setContactWarning] = useState("");
   const [otherTyping, setOtherTyping] = useState(false);
   const [otherSkillScores, setOtherSkillScores] = useState([]);
 
@@ -356,11 +358,24 @@ export default function ChatDetailPage() {
   async function sendMessage() {
     if (!text.trim() || !thread) return;
     const content = text.trim();
+    const check = detectBlockedContact(content);
+    if (check.blocked) {
+      setContactWarning(check.message);
+      return;
+    }
+    setContactWarning("");
     const replyId = replyingTo?.id || null;
     setText("");
     setReplyingTo(null);
     forceScrollRef.current = true;
-    await supabase.from("messages").insert({ thread_id: thread.id, sender_id: user.id, content, reply_to_id: replyId });
+    const { error: sendErr } = await supabase
+      .from("messages")
+      .insert({ thread_id: thread.id, sender_id: user.id, content, reply_to_id: replyId });
+    if (sendErr) {
+      setText(content);
+      setContactWarning(sendErr.message || "Message blocked. Please keep all deals on Plinth.");
+      return;
+    }
 
     // Notify other participant in the chat
     const otherParticipantId = user.id === thread.owner_id ? thread.helper_id : thread.owner_id;
@@ -690,6 +705,16 @@ export default function ChatDetailPage() {
     }
     if (!projectForm.title.trim()) {
       setProjectModalError("Please enter a project title.");
+      return;
+    }
+    const titleCheck = detectBlockedContact(projectForm.title);
+    if (titleCheck.blocked) {
+      setProjectModalError(titleCheck.message);
+      return;
+    }
+    const descCheck = detectBlockedContact(projectForm.description);
+    if (descCheck.blocked) {
+      setProjectModalError(descCheck.message);
       return;
     }
     const amt = parseInt(projectForm.amount, 10);
@@ -1046,7 +1071,7 @@ export default function ChatDetailPage() {
                       <span className="text-[10px] text-inksoft shrink-0">{fmtListTime(t.lastMsg?.created_at)}</span>
                     </div>
                     <div className="text-[11px] text-inksoft truncate mt-0.5">
-                      {t.lastMsg ? (t.lastMsg.content || (t.lastMsg.project_id ? "Shared a project" : t.lastMsg.file_name ? "Attached: " + t.lastMsg.file_name : "")) : "No messages yet"}
+                      {t.lastMsg ? (t.lastMsg.content ? maskBlockedContacts(t.lastMsg.content) : (t.lastMsg.project_id ? "Shared a project" : t.lastMsg.file_name ? "Attached: " + t.lastMsg.file_name : "")) : "No messages yet"}
                     </div>
                   </div>
                 </button>
@@ -1236,6 +1261,12 @@ export default function ChatDetailPage() {
           })()}
 
           <div ref={messagesContainerRef} className="flex-1 overflow-y-auto px-5 py-5 space-y-3 min-h-[140px]">
+            <div className="flex items-center gap-2 px-3.5 py-2 rounded-[8px] border border-amber-500/25 bg-amber-500/5 text-[11.5px] text-inksoft">
+              <span className="shrink-0">🔒</span>
+              <span>
+                For your protection, sharing phone numbers, emails, or social media links is disabled. Keep all deals and payments on Plinth.
+              </span>
+            </div>
             {messages.length === 0 && (
               <p className="text-[13px] text-inksoft text-center mt-10">No messages yet — say hello.</p>
             )}
@@ -1300,7 +1331,7 @@ export default function ChatDetailPage() {
                         )
                       ) : (
                         <div className={`px-4 py-2.5 rounded-[8px] text-[13.5px] leading-relaxed break-words ${mine ? "bg-ink text-paper rounded-br-[2px]" : "bg-paperdim text-ink rounded-bl-[2px]"}`}>
-                          {m.content}
+                          {maskBlockedContacts(m.content)}
                         </div>
                       )}
                       <span className="text-[10.5px] text-inksoft mt-1 px-1">
@@ -1360,10 +1391,27 @@ export default function ChatDetailPage() {
                   Replying to {replyingTo.sender_id === user.id ? "yourself" : otherName}
                 </div>
                 <div className="text-[12px] text-inksoft truncate">
-                  {replyingTo.content || (replyingTo.file_name ? "Attached: " + replyingTo.file_name : "a message")}
+                  {replyingTo.content ? maskBlockedContacts(replyingTo.content) : (replyingTo.file_name ? "Attached: " + replyingTo.file_name : "a message")}
                 </div>
               </div>
               <button onClick={() => setReplyingTo(null)} className="shrink-0 text-inksoft hover:text-ink text-[14px]">✕</button>
+            </div>
+          )}
+
+          {contactWarning && (
+            <div className="flex items-start justify-between gap-2.5 px-5 py-2.5 border-t border-red-500/30 bg-red-500/10 text-red-500 text-[12px] shrink-0">
+              <div className="flex items-start gap-2">
+                <span className="shrink-0 font-bold">⛔</span>
+                <span className="leading-snug font-medium">{contactWarning}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setContactWarning("")}
+                className="shrink-0 text-red-400 hover:text-red-500 text-[13px]"
+                aria-label="Dismiss warning"
+              >
+                ✕
+              </button>
             </div>
           )}
 
@@ -1381,7 +1429,10 @@ export default function ChatDetailPage() {
               ref={inputRef}
               value={text}
               onChange={(e) => {
-                setText(e.target.value);
+                const val = e.target.value;
+                setText(val);
+                const liveCheck = detectBlockedContact(val);
+                setContactWarning(liveCheck.blocked ? liveCheck.message : "");
                 const now = Date.now();
                 if (channelRef.current && now - lastTypingSentRef.current > 1500) {
                   lastTypingSentRef.current = now;
@@ -1389,10 +1440,17 @@ export default function ChatDetailPage() {
                 }
               }}
               onKeyDown={(e) => e.key === "Enter" && sendMessage()}
-              placeholder="Write a message…"
-              className="flex-1 min-w-0 h-11 px-4 rounded-[4px] border border-line text-[13.5px] text-ink placeholder:text-inksoft/70"
+              placeholder="Write a message… (keep deals on Plinth)"
+              className={`flex-1 min-w-0 h-11 px-4 rounded-[4px] border text-[13.5px] text-ink placeholder:text-inksoft/70 focus:outline-none ${
+                contactWarning ? "border-red-500 bg-red-500/5" : "border-line focus:border-accent"
+              }`}
             />
-            <button onClick={sendMessage} className="btn-press w-11 h-11 rounded-[4px] bg-ink text-paper hover:bg-accent flex items-center justify-center shrink-0">
+            <button
+              onClick={sendMessage}
+              disabled={!!contactWarning}
+              title={contactWarning || "Send message"}
+              className="btn-press w-11 h-11 rounded-[4px] bg-ink text-paper hover:bg-accent disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center shrink-0"
+            >
               →
             </button>
           </div>
@@ -1699,6 +1757,7 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, cancelledProjec
   const [draftDays, setDraftDays] = useState("");
   const [draftPitch, setDraftPitch] = useState("");
   const [saving, setSaving] = useState(false);
+  const [offerError, setOfferError] = useState("");
   const [showDetails, setShowDetails] = useState(false);
 
   useEffect(() => {
@@ -1753,6 +1812,12 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, cancelledProjec
     const amt = parseInt(draftAmount, 10);
     const days = parseInt(draftDays, 10);
     if (!amt || amt <= 0 || !days || days <= 0) return;
+    const pitchCheck = detectBlockedContact(draftPitch);
+    if (pitchCheck.blocked) {
+      setOfferError(pitchCheck.message);
+      return;
+    }
+    setOfferError("");
     setSaving(true);
     await onCustomOffer(card, { amount: amt, delivery_days: days, pitch: draftPitch.trim() });
     setSaving(false);
@@ -1938,10 +2003,15 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, cancelledProjec
           </div>
           <div>
             <label className="text-[10px] text-inksoft mb-1 block">Scope / Notes</label>
-            <textarea rows={2} value={draftPitch} onChange={e => setDraftPitch(e.target.value)}
+            <textarea rows={2} value={draftPitch} onChange={e => { setDraftPitch(e.target.value); setOfferError(""); }}
               className="w-full px-2.5 py-1.5 rounded-[6px] border border-line text-[12px] text-ink bg-surface resize-none leading-relaxed"
               placeholder="e.g. Includes 3 renders + 2 revisions…" />
           </div>
+          {offerError && (
+            <div className="p-2 rounded-[6px] bg-red-500/10 border border-red-500/30 text-[11px] text-red-500 leading-snug">
+              {offerError}
+            </div>
+          )}
           <div className="flex gap-2">
             <button onClick={() => setMode("idle")} className="flex-1 h-8 rounded-[6px] border border-line text-[12px] text-inksoft hover:text-ink hover:border-ink transition-colors">
               Cancel
