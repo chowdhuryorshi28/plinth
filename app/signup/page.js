@@ -899,7 +899,11 @@ export default function SignupPage() {
         )}
 
         {/* Always show login link at bottom */}
-        <div className="pt-2 border-t border-line text-center">
+        <div className="pt-2 border-t border-line text-center space-y-2">
+          <p className="text-[11.5px] text-inksoft">
+            By creating an account, you agree to Plinth&apos;s{" "}
+            <Link href="/terms" className="text-accent hover:underline">Terms &amp; Conditions</Link>.
+          </p>
           <p className="text-[13px] text-inksoft">
             Already have an account?{" "}
             <Link href="/login" className="text-accent font-medium hover:underline">Log in</Link>
