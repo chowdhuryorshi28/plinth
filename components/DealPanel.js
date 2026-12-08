@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { money } from "./ui";
 import DealPayment from "./DealPayment";
 import { notifyAdmins } from "../lib/notifications";
@@ -822,6 +823,23 @@ export default function DealPanel({ deal, user, supabase, otherName, onMarkCompl
       )}
 
       {error && <p className="text-[12.5px] text-red-500 mt-3">{error}</p>}
+
+      {!isOwner && status === "completed" && (
+        <div className="mt-4 border border-[var(--amber)] bg-[var(--amber)]/10 rounded-[6px] px-3.5 py-3 flex items-center justify-between gap-3 flex-wrap">
+          <div className="min-w-0 flex-1">
+            <div className="text-[13px] font-semibold text-ink">Withdrawal required</div>
+            <p className="text-[12px] text-inksoft mt-0.5">
+              Your earnings ({money(deal.payout)}) will be available to withdraw 2 days after completion. Withdrawing after every project is compulsory before accepting new deals.
+            </p>
+          </div>
+          <Link
+            href="/earnings"
+            className="btn-press bg-ink text-paper hover:bg-accent text-[12px] font-medium px-3.5 py-2 rounded-[4px] shrink-0"
+          >
+            Go to Earnings &rarr;
+          </Link>
+        </div>
+      )}
 
       {isOwner && finished && !ratingSubmitted && (
         <div className="mt-4 pt-4 border-t border-line space-y-4">

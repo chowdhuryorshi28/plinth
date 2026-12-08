@@ -443,6 +443,22 @@ export default function ChatDetailPage() {
       ? (thread.owner_id === projectOwnerId ? thread.helper_id : thread.owner_id)
       : (card.owner_id === user.id ? (thread?.helper_id || user.id) : user.id);
 
+    // Compulsory withdrawal after every project: if the expert has released earnings (>= 2 days old), they must withdraw first
+    if (helperId === user.id) {
+      try {
+        const { data: sumData } = await supabase.rpc("wallet_summary");
+        const sumRow = Array.isArray(sumData) ? sumData[0] : sumData;
+        const availableBal = Number(sumRow?.available || 0);
+        if (availableBal > 0) {
+          window.alert(
+            `Withdrawal Required: You have ৳${availableBal} released from a completed project. After every project, withdrawing your earnings (available after 2 days) is compulsory before accepting a new deal.`
+          );
+          router.push("/earnings");
+          return;
+        }
+      } catch (_) {}
+    }
+
     let data = null;
 
     // 1. First try atomic SECURITY DEFINER RPC accept_chat_deal (bypasses RLS and syncs offer)

@@ -100,7 +100,7 @@ export default function EarningsPage() {
   }, []);
 
   const minWithdrawal = Number(settings.min_withdrawal || 200);
-  const holdDays = Number(settings.payout_hold_days || 5);
+  const holdDays = Number(settings.payout_hold_days || 2);
   const testMode = Number(settings.payout_hold_minutes || 0) > 0;
   const holdText = testMode
     ? "a few minutes after the client marks the deal complete (test mode)"
@@ -150,6 +150,26 @@ export default function EarningsPage() {
           Money from your deals, what is waiting to be released, and what has been paid out to you.
         </p>
       </div>
+
+      {summary.available > 0 && (
+        <div className="border border-[var(--amber)] bg-[var(--amber)]/10 rounded-[12px] p-4 flex items-center justify-between gap-4 flex-wrap">
+          <div className="min-w-0 flex-1">
+            <div className="text-[13.5px] font-semibold text-ink">
+              Withdrawal required after completed project
+            </div>
+            <p className="text-[12.5px] text-inksoft mt-0.5">
+              You have <span className="font-mono font-semibold text-ink">{money(summary.available)}</span> available to withdraw. After every project, withdrawing your released earnings (available after 2 days) is compulsory before accepting new deals.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setWdAmount(String(Math.floor(summary.available)))}
+            className="btn-press bg-ink text-paper hover:bg-accent text-[12.5px] font-semibold px-4 py-2 rounded-[8px] shrink-0"
+          >
+            Fill {money(summary.available)}
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-4">
         <div className="border border-line rounded-[14px] bg-surface p-5 md:p-6 space-y-1">
