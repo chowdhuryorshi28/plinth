@@ -175,7 +175,7 @@ export default function EarningsPage() {
         <div className="border border-line rounded-[14px] bg-surface p-5 md:p-6 space-y-1">
           <div className="text-[11px] uppercase tracking-wider text-inksoft font-medium">In progress</div>
           <div className="text-[24px] md:text-[26px] font-mono font-bold text-ink">{money(inProgress)}</div>
-          <div className="text-[12px] text-inksoft">From deals not yet completed, after the 10% fee</div>
+          <div className="text-[12px] text-inksoft">From deals not yet completed, after the 7% fee (0% on first deal)</div>
         </div>
         <div className="border border-line rounded-[14px] bg-surface p-5 md:p-6 space-y-1">
           <div className="text-[11px] uppercase tracking-wider text-inksoft font-medium">Pending release</div>

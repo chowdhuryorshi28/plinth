@@ -28,6 +28,7 @@ export default function ChatDetailPage() {
   const [contactWarning, setContactWarning] = useState("");
   const [otherTyping, setOtherTyping] = useState(false);
   const [otherSkillScores, setOtherSkillScores] = useState([]);
+  const [priorDealsByUserId, setPriorDealsByUserId] = useState({});
 
   const isOwner = user && thread ? user.id === thread.owner_id : false;
   const otherId = user && thread ? (user.id === thread.owner_id ? thread.helper_id : thread.owner_id) : null;
@@ -162,7 +163,24 @@ export default function ChatDetailPage() {
         .order("created_at", { ascending: true })
         .then(({ data }) => setMessages(data || []));
     };
+    const loadPriorDeals = () => {
+      const uids = [thread.owner_id, thread.helper_id].filter(Boolean);
+      if (!uids.length) return;
+      supabase
+        .from("deals")
+        .select("helper_id")
+        .in("helper_id", uids)
+        .neq("status", "cancelled")
+        .then(({ data }) => {
+          const counts = {};
+          (data || []).forEach((d) => {
+            counts[d.helper_id] = (counts[d.helper_id] || 0) + 1;
+          });
+          setPriorDealsByUserId(counts);
+        });
+    };
     const loadDeal = () => {
+      loadPriorDeals();
       supabase.from("deals").select("*").eq("thread_id", thread.id).order("created_at", { ascending: false })
         .then(({ data }) => {
           const allDeals = data || [];
@@ -1318,6 +1336,7 @@ export default function ChatDetailPage() {
                         currentUserId={user.id}
                         thread={thread}
                         deal={deal}
+                        priorDealsByUserId={priorDealsByUserId}
                         cancelledProjectIds={cancelledProjectIds}
                         messages={messages}
                         otherName={otherName}
@@ -1705,7 +1724,8 @@ export default function ChatDetailPage() {
               {/* Financial Breakdown Preview */}
               {(() => {
                 const amt = parseInt(projectForm.amount, 10) || 0;
-                const fee = Math.round(amt * 0.1);
+                const isFirstDealFree = otherId ? (priorDealsByUserId[otherId] || 0) === 0 : false;
+                const fee = isFirstDealFree ? 0 : Math.round(amt * 0.07);
                 const net = amt - fee;
                 return (
                   <div className="rounded-[10px] border border-line bg-paperdim/50 p-3.5 space-y-2">
@@ -1715,8 +1735,20 @@ export default function ChatDetailPage() {
                       <span className="font-mono font-semibold">{money(amt)}</span>
                     </div>
                     <div className="flex justify-between text-[12px] text-inksoft">
-                      <span>Platform Fee (10%):</span>
-                      <span className="font-mono text-red-500">−{money(fee)}</span>
+                      <span>
+                        Platform Fee{" "}
+                        {isFirstDealFree ? (
+                          <>
+                            (<span className="line-through opacity-60">7%</span>{" "}
+                            <span className="text-emerald-500 font-semibold">0% · First deal free</span>)
+                          </>
+                        ) : (
+                          "(7%)"
+                        )}:
+                      </span>
+                      <span className={`font-mono ${isFirstDealFree ? "text-emerald-500 font-semibold" : "text-red-500"}`}>
+                        {isFirstDealFree ? "৳0 (Free)" : `−${money(fee)}`}
+                      </span>
                     </div>
                     <div className="flex justify-between text-[13px] font-bold text-ink pt-1.5 border-t border-line">
                       <span>Expert Receives:</span>
@@ -1767,7 +1799,7 @@ export default function ChatDetailPage() {
   );
 }
 
-function ProjectCardMessage({ card, currentUserId, thread, deal, cancelledProjectIds, messages = [], otherName, onClick, onAccept, onDecline, onCustomOffer }) {
+function ProjectCardMessage({ card, currentUserId, thread, deal, priorDealsByUserId = {}, cancelledProjectIds, messages = [], otherName, onClick, onAccept, onDecline, onCustomOffer }) {
   const [mode, setMode] = useState("idle"); // "idle" | "edit" | "counter"
   const [draftAmount, setDraftAmount] = useState("");
   const [draftDays, setDraftDays] = useState("");
@@ -1816,7 +1848,11 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, cancelledProjec
   const offerPitch = card.offer ? card.offer.pitch : (card.description || "");
   const offerStatus = card.offer?.status || "pending";
 
-  const fee = Math.round(offerAmount * 0.1);
+  const cardHelperId = thread
+    ? (thread.owner_id === card.owner_id ? thread.helper_id : thread.owner_id)
+    : card.offer?.agent_id;
+  const isFirstDealFree = cardHelperId ? (priorDealsByUserId[cardHelperId] || 0) === 0 : false;
+  const fee = isFirstDealFree ? 0 : Math.round(offerAmount * 0.07);
   const clientPays = offerAmount;
   const agentGets = clientPays - fee;
 
@@ -1975,8 +2011,20 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, cancelledProjec
           <div className="text-[18px] font-display font-bold text-ink">{money(clientPays)}</div>
           <div className="space-y-0.5 pt-1 border-t border-line/60">
             <div className="flex justify-between text-[10.5px] text-inksoft">
-              <span>Platform fee (10%)</span>
-              <span className="text-red-400 font-mono">−{money(fee)}</span>
+              <span>
+                Platform fee{" "}
+                {isFirstDealFree ? (
+                  <>
+                    (<span className="line-through opacity-60">7%</span>{" "}
+                    <span className="text-emerald-500 font-semibold">0% · 1st deal free</span>)
+                  </>
+                ) : (
+                  "(7%)"
+                )}
+              </span>
+              <span className={`font-mono ${isFirstDealFree ? "text-emerald-500 font-semibold" : "text-red-400"}`}>
+                {isFirstDealFree ? "৳0" : `−${money(fee)}`}
+              </span>
             </div>
             <div className="flex justify-between text-[10.5px] font-semibold text-ink">
               <span>Agent receives</span>

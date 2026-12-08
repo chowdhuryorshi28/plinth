@@ -78,8 +78,8 @@ async function fetchDirectOverviewData(supabase) {
     const valueInProgress = inProgressDeals.reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
     const valueTotal = valueCompleted + valueInProgress;
 
-    const feesEarned = Math.round(valueCompleted * 0.1);
-    const feesPending = Math.round(valueInProgress * 0.1);
+    const feesEarned = completedDeals.reduce((sum, d) => sum + (d.fee != null ? Number(d.fee) : Math.round((Number(d.amount) || 0) * 0.07)), 0);
+    const feesPending = inProgressDeals.reduce((sum, d) => sum + (d.fee != null ? Number(d.fee) : Math.round((Number(d.amount) || 0) * 0.07)), 0);
     const feesTotal = feesEarned + feesPending;
 
     const paidOut = allWithdrawals
@@ -98,7 +98,8 @@ async function fetchDirectOverviewData(supabase) {
     const openProjects = allProjects.filter((p) => ["open", "pending", "active"].includes(p.status)).length;
     const pendingVerifs = allVerifs.filter((v) => v.status === "pending").length;
 
-    const owedToUsers = Math.max(0, Math.round(valueCompleted * 0.9) - paidOut) + pendingWithdrawalsAmount;
+    const totalPayoutEarned = completedDeals.reduce((sum, d) => sum + (d.payout != null ? Number(d.payout) : ((Number(d.amount) || 0) - Math.round((Number(d.amount) || 0) * 0.07))), 0);
+    const owedToUsers = Math.max(0, totalPayoutEarned - paidOut) + pendingWithdrawalsAmount;
 
     return {
       open_disputes: openDisputes,
@@ -304,7 +305,7 @@ export default function AdminOverviewPage() {
                 </div>
               </div>
               <div className="border border-accent rounded-[6px] bg-surface p-6">
-                <div className="text-[10.5px] uppercase tracking-wide text-inksoft">Platform fees (10%)</div>
+                <div className="text-[10.5px] uppercase tracking-wide text-inksoft">Platform fees (7%)</div>
                 <div className="text-[34px] font-mono font-bold text-accent mt-1">{money(n("fees_total"))}</div>
                 <div className="text-[12.5px] text-inksoft mt-2">
                   Earned {money(n("fees_earned"))} &middot; Pending {money(n("fees_pending"))}

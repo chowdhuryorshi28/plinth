@@ -632,8 +632,24 @@ export default function DealPanel({ deal, user, supabase, otherName, onMarkCompl
             <div className="text-[18px] font-mono font-bold text-ink">{money(deal.amount)}</div>
           </div>
           <div>
-            <div className="text-[10.5px] uppercase tracking-wide text-inksoft">Platform fee</div>
-            <div className="text-[14px] font-mono text-ink">{money(deal.fee)}</div>
+            <div className="text-[10.5px] uppercase tracking-wide text-inksoft">
+              Platform fee{" "}
+              {Number(deal.fee || 0) === 0 ? (
+                <>
+                  (<span className="line-through opacity-60">7%</span>{" "}
+                  <span className="text-emerald-500 font-semibold">0% · 1st deal</span>)
+                </>
+              ) : (
+                "(7%)"
+              )}
+            </div>
+            <div className="text-[14px] font-mono text-ink">
+              {Number(deal.fee || 0) === 0 ? (
+                <span className="text-emerald-500 font-semibold">৳0 (Free)</span>
+              ) : (
+                money(deal.fee)
+              )}
+            </div>
           </div>
           <div>
             <div className="text-[10.5px] uppercase tracking-wide text-inksoft">Helper receives</div>

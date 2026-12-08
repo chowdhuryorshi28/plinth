@@ -40,9 +40,9 @@ const SECTIONS = [
     title: "4. Escrow Payments, Platform Fee & Withdrawals",
     body: [
       "Escrow Protection: Once a deal is accepted, the Client funds the full agreed amount into Plinth Escrow via bKash (or other supported local payment methods) before work begins. Funds remain securely held by Plinth until the Client approves the final deliverables.",
-      "10% Platform Fee: Plinth charges a flat 10% platform service fee on every completed escrow deal, deducted automatically upon release of funds. The talent receives 90% of the agreed deal amount.",
+      "7% Platform Fee (0% First Deal Offer): Plinth charges a flat 7% platform service fee on completed escrow deals. As an introductory offer, your first deal has 0% platform fee (100% payout); after the first project, the standard 7% fee applies.",
       "Withdrawals: Released earnings appear in your Plinth Wallet. Withdrawal requests to your verified bKash number are reviewed and processed within 24 hours, subject to minimum withdrawal limits and fraud checks.",
-      "Anti-Circumvention: Users may not solicit or accept off-platform payments for deals initiated on Plinth to bypass the 10% platform fee or escrow system. Violations may result in account suspension.",
+      "Anti-Circumvention: Users may not solicit or accept off-platform payments for deals initiated on Plinth to bypass the 7% platform fee or escrow system. Violations may result in account suspension.",
     ],
   },
   {
@@ -123,8 +123,8 @@ export default function TermsPage() {
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[13px] text-inksoft">
           <div className="p-3 rounded-[8px] bg-paperdim border border-line/60">
-            <span className="font-semibold text-ink block mb-0.5">10% Platform Fee</span>
-            Free to join, browse, and showcase. Plinth deducts 10% only on completed escrow deals.
+            <span className="font-semibold text-ink block mb-0.5">7% Platform Fee (0% 1st Deal)</span>
+            Free to join, browse, and showcase. 0% fee on your first deal, then 7% on completed escrow deals.
           </div>
           <div className="p-3 rounded-[8px] bg-paperdim border border-line/60">
             <span className="font-semibold text-ink block mb-0.5">bKash Escrow Protection</span>

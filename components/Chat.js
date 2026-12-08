@@ -314,7 +314,7 @@ export default function ProjectChat({ project }) {
             onClick={acceptOffer}
             className="bg-ink text-white text-[13px] font-medium px-4 py-2 rounded-[4px] hover:opacity-90"
           >
-            Accept Offer (10% fee)
+            Accept Offer (7% fee, 0% first deal)
           </button>
         </div>
       )}
