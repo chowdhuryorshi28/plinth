@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 
 export const runtime = "edge";
-export const alt = "Plinth — Architecture Project Marketplace";
+export const alt = "Plinth — Architecture Community and Project Marketplace in Bangladesh";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -62,14 +62,14 @@ export default function OpenGraphImage() {
         <div style={{ display: "flex", flexDirection: "column", gap: "22px", maxWidth: "920px" }}>
           <div
             style={{
-              fontSize: "64px",
+              fontSize: "58px",
               fontWeight: 800,
               lineHeight: 1.08,
               letterSpacing: "-0.02em",
               color: "#FAF8F3",
             }}
           >
-            Find the right architect for your project.
+            Architecture Community &amp; Project Marketplace in Bangladesh.
           </div>
           <div
             style={{

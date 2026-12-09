@@ -1,0 +1,19 @@
+# Plinth
+
+> Plinth — Architecture Community and Project Marketplace in Bangladesh
+
+Plinth (https://plinthbd.com) is an online architecture community, portfolio showcase, and project marketplace built for architects, interior designers, architecture students, design studios, and clients in Bangladesh.
+
+## What Plinth Does
+- **Project Marketplace**: Clients post residential, commercial, interior, landscape, or 3D visualization projects with budgets in BDT and hire verified architectural talent.
+- **Architects & Studios Directory**: Browse profiles of Bangladeshi architects, architecture students, and design firms with ratings, skill scores, and verified credentials.
+- **Community Portfolio Showcase**: Architects and students share floor plans, 3D renders, and built work, and the community votes on top portfolios.
+- **Escrow-Protected Deals**: In-platform messaging, milestone/deal agreements, and escrow-protected payments tailored for Bangladesh.
+
+## Key Public Pages
+- Home & Project Feed: https://plinthbd.com/
+- Architects & Studios Directory: https://plinthbd.com/agents
+- Community Portfolio Showcase: https://plinthbd.com/showcase
+- Post an Architecture Project: https://plinthbd.com/post
+- Helpline & Support: https://plinthbd.com/helpline
+- Terms & Conditions: https://plinthbd.com/terms
