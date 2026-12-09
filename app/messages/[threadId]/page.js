@@ -11,6 +11,32 @@ import ReportButton from "../../../components/ReportButton";
 import SkillScores from "../../../components/SkillScores";
 import { detectBlockedContact, maskBlockedContacts } from "../../../lib/contactFilter";
 
+/**
+ * Determine which participant sent (or last countered) the active offer for a project card.
+ * For public projects, clicking "Chat" inserts a `content: null` project-card link whose
+ * sender_id is whoever opened the chat, so we only override `card.offer.agent_id` when
+ * an explicit counter-offer/update ("💼 ...") message exists in the thread.
+ */
+function getOfferProposerId(card, messages) {
+  if (!card) return null;
+  const isDirect = card.status === "direct";
+  const explicitOfferMsgs = (messages || []).filter((m) => {
+    if (!m.content || !m.content.startsWith("💼")) return false;
+    if (m.project_id && m.project_id === card.id) return true;
+    if (card.title && m.content.includes(`"${card.title}"`)) return true;
+    return false;
+  });
+  if (explicitOfferMsgs.length > 0) {
+    return explicitOfferMsgs[explicitOfferMsgs.length - 1].sender_id;
+  }
+  if (!isDirect && card.offer?.agent_id) {
+    return card.offer.agent_id;
+  }
+  const cardMsgs = (messages || []).filter((m) => m.content === null && m.project_id === card.id);
+  const lastCardMsg = cardMsgs.length > 0 ? cardMsgs[cardMsgs.length - 1] : null;
+  return lastCardMsg?.sender_id || card.offer?.agent_id || card.owner_id;
+}
+
 export default function ChatDetailPage() {
   const { threadId } = useParams();
   const router = useRouter();
@@ -1182,15 +1208,7 @@ export default function ChatDetailPage() {
             const activeProjectId = latestProjectMsg?.project_id || thread.project_id;
             const pinnedCard = activeProjectId ? projectCards[activeProjectId] : (latestProjectMsg ? projectCards[latestProjectMsg.project_id] : null);
             if (!pinnedCard || pinnedCard.missing) return null;
-            const pinnedCardMsgs = (messages || []).filter((m) => {
-              const isOfferContent = m.content === null || (m.content && m.content.startsWith("💼"));
-              if (!isOfferContent) return false;
-              if (m.project_id && m.project_id === pinnedCard.id) return true;
-              if (m.content && m.content.startsWith("💼") && pinnedCard.title && m.content.includes(`"${pinnedCard.title}"`)) return true;
-              return false;
-            });
-            const lastPinMsg = pinnedCardMsgs.length > 0 ? pinnedCardMsgs[pinnedCardMsgs.length - 1] : null;
-            const pinProposerId = lastPinMsg?.sender_id || pinnedCard.owner_id;
+            const pinProposerId = getOfferProposerId(pinnedCard, messages);
             const isPinRecipient = user.id !== pinProposerId;
             const dealPin = deal && deal.project_id === pinnedCard.id && ["accepted", "completed"].includes(deal.status);
             const isCancelledPin = cancelledProjectIds.has(pinnedCard.id) || (deal && deal.project_id === pinnedCard.id && deal.status === "cancelled") || pinnedCard.offer?.status === "declined";
@@ -1828,15 +1846,7 @@ function ProjectCardMessage({ card, currentUserId, thread, deal, priorDealsByUse
   }
 
   // Find who proposed or last updated this offer in the chat for THIS card
-  const cardOfferMsgs = (messages || []).filter((m) => {
-    const isOfferContent = m.content === null || (m.content && m.content.startsWith("💼"));
-    if (!isOfferContent) return false;
-    if (m.project_id && m.project_id === card.id) return true;
-    if (m.content && m.content.startsWith("💼") && card.title && m.content.includes(`"${card.title}"`)) return true;
-    return false;
-  });
-  const lastCardOfferMsg = cardOfferMsgs.length > 0 ? cardOfferMsgs[cardOfferMsgs.length - 1] : null;
-  const proposerId = lastCardOfferMsg?.sender_id || card.owner_id;
+  const proposerId = getOfferProposerId(card, messages);
   const isProposer = currentUserId === proposerId;
   const isRecipient = !isProposer;
 
