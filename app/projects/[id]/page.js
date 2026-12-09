@@ -1064,6 +1064,7 @@ function OfferForm({ project, user, supabase, onOfferSubmitted }) {
       if (project.owner_id && project.owner_id !== user.id) {
         supabase.from("notifications").insert({
           user_id: project.owner_id,
+          type: "offer",
           message: `💼 New proposal received on "${project.title}" (${money(amt)})`,
           link: `/projects/${project.id}`,
         }).then(() => {});

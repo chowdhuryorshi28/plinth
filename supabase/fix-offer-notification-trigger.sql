@@ -1,7 +1,20 @@
 -- ============================================================
 -- FIX: Reversed / self-sent "sent an offer on ..." notification
+--      + Ensure notifications.type has a default so inserts never fail
 -- Run this in Supabase SQL Editor -> paste -> Run
 -- ============================================================
+
+-- 0. Ensure notifications.type has a default value if the column exists and is NOT NULL
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'notifications' AND column_name = 'type'
+  ) THEN
+    ALTER TABLE public.notifications ALTER COLUMN type SET DEFAULT 'info';
+  END IF;
+END;
+$$;
 
 -- 1. Drop any existing trigger on public.offers that inserts "sent an offer on" notifications
 DO $$
@@ -61,9 +74,10 @@ BEGIN
   FROM public.profiles
   WHERE id = NEW.agent_id;
 
-  INSERT INTO public.notifications (user_id, message, link)
+  INSERT INTO public.notifications (user_id, type, message, link)
   VALUES (
     v_proj.owner_id,
+    'offer',
     coalesce(v_agent_name, 'An architect') || ' sent an offer on "' || coalesce(v_proj.title, 'your project') || '"',
     '/projects/' || v_proj.id::text
   );
