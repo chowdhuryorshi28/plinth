@@ -990,6 +990,7 @@ function OfferForm({ project, user, supabase, onOfferSubmitted }) {
   const [days, setDays] = useState("");
   const [pitch, setPitch] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [offerError, setOfferError] = useState("");
 
   useEffect(() => {
     supabase
@@ -1018,6 +1019,7 @@ function OfferForm({ project, user, supabase, onOfferSubmitted }) {
 
   async function submitOffer(e) {
     e.preventDefault();
+    setOfferError("");
     if (offersCount !== null && offersCount >= 1 && agentProfile && agentProfile.verification_status !== "verified") {
       alert("Identity Verification Required: You've used your 1 free proposal. Please verify your National ID or Student ID in your Profile.");
       router.push("/profile#nid-verification-section");
@@ -1025,20 +1027,35 @@ function OfferForm({ project, user, supabase, onOfferSubmitted }) {
     }
     const amt = parseInt(amount, 10);
     const d = parseInt(days, 10);
-    if (!amt || amt <= 0 || !d || d <= 0) return;
+    if (!amt || amt <= 0) {
+      setOfferError("Please enter a valid price greater than 0.");
+      return;
+    }
+    if (!d || d <= 0) {
+      setOfferError("Please enter a valid delivery time in days.");
+      return;
+    }
     setSubmitting(true);
-    const { data, error } = await supabase
-      .from("offers")
-      .insert({
-        project_id: project.id,
-        agent_id: user.id,
-        amount: amt,
-        delivery_days: d,
-        pitch: pitch.trim(),
-      })
-      .select()
-      .single();
-    if (!error) {
+    try {
+      const { data, error } = await supabase
+        .from("offers")
+        .insert({
+          project_id: project.id,
+          agent_id: user.id,
+          amount: amt,
+          delivery_days: d,
+          pitch: pitch.trim(),
+          status: "pending",
+        })
+        .select()
+        .single();
+
+      if (error) {
+        console.error("Send offer error:", error);
+        setOfferError(error.message || "Could not send offer. Please try again.");
+        return;
+      }
+
       setExistingOffer(data);
       setShowForm(false);
       if (onOfferSubmitted) onOfferSubmitted();
@@ -1051,8 +1068,12 @@ function OfferForm({ project, user, supabase, onOfferSubmitted }) {
           link: `/projects/${project.id}`,
         }).then(() => {});
       }
+    } catch (err) {
+      console.error("Send offer exception:", err);
+      setOfferError(err?.message || "Something went wrong while sending your offer.");
+    } finally {
+      setSubmitting(false);
     }
-    setSubmitting(false);
   }
 
   async function goToChat() {
@@ -1178,6 +1199,11 @@ function OfferForm({ project, user, supabase, onOfferSubmitted }) {
           className="w-full px-3 py-2 rounded-[8px] border border-line text-[13.5px] text-ink resize-none bg-paper focus:outline-none focus:border-accent"
         />
       </div>
+      {offerError && (
+        <div className="text-[12.5px] text-red-500 bg-red-500/10 border border-red-500/25 rounded-[8px] px-3 py-2">
+          {offerError}
+        </div>
+      )}
       <div className="flex gap-2 pt-1">
         <button type="submit" disabled={submitting} className={btnPrimary + " flex-1"}>
           {submitting ? "Sending…" : "Send Offer"}
