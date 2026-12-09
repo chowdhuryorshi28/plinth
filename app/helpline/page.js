@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { createClient } from "../../lib/supabase/client";
 import { PrimaryButton, SecondaryButton } from "../../components/ui";
+import { trackLead } from "../../lib/analytics";
 
 const CATEGORIES = [
   { id: "General", label: "General Feedback" },
@@ -123,6 +124,10 @@ export default function HelplinePage() {
     } catch (err) {
       console.warn("DB insert fallback:", err);
     }
+
+    trackLead(activeTab === "helpline" ? "helpline_submit" : "feedback_submit", {
+      category: payload.category,
+    });
 
     // 2. Dispatch Email alert to admin
     try {

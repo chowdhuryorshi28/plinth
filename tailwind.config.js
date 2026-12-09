@@ -19,9 +19,9 @@ module.exports = {
         accentink: "var(--accent-ink)",
       },
       fontFamily: {
-        display: ["Manrope", "sans-serif"],
-        sans: ["Inter", "sans-serif"],
-        mono: ['"JetBrains Mono"', "monospace"],
+        display: ["var(--font-manrope)", "Manrope", "sans-serif"],
+        sans: ["var(--font-inter)", "Inter", "sans-serif"],
+        mono: ["var(--font-jetbrains-mono)", '"JetBrains Mono"', "monospace"],
       },
     },
   },

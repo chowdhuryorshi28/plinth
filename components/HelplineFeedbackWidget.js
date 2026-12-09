@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef } from "react";
 import { createClient } from "../lib/supabase/client";
 import { usePathname } from "next/navigation";
+import { trackLead } from "../lib/analytics";
 
 const CATEGORIES = [
   { id: "General", label: "General Feedback" },
@@ -152,6 +153,8 @@ export default function HelplineFeedbackWidget() {
       console.warn("DB insert fallback:", err);
     }
 
+    trackLead("feedback_submit", { category: feedbackCategory });
+
     // 2. Dispatch Email alert to admin & user receipt via API
     try {
       await fetch("/api/email", {
@@ -211,6 +214,8 @@ export default function HelplineFeedbackWidget() {
     } catch (err) {
       console.warn("DB insert fallback:", err);
     }
+
+    trackLead("helpline_submit", { category: helplineIssue });
 
     // 2. Dispatch Email alert to admin
     try {

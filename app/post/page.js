@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "../../lib/supabase/client";
 import { PrimaryButton, SecondaryButton, CATEGORIES, IconShieldCheck, IconBriefcase } from "../../components/ui";
 import { BD_DISTRICTS } from "../../lib/districts";
+import { trackLead } from "../../lib/analytics";
 
 const MAX_IMAGES = 3;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -250,6 +251,12 @@ export default function PostProjectPage() {
     }).select().single();
 
     if (error) { setPosting(false); setSubmitError(error.message); return; }
+
+    trackLead("project_post", {
+      project_id: data.id,
+      category: form.category,
+      ...(max ? { value: max } : {}),
+    });
 
     // Upload images
     for (let i = 0; i < images.length; i++) {

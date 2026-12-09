@@ -7,6 +7,7 @@ import { PrimaryButton, SKILL_OPTIONS, makeAgentCode } from "../../components/ui
 import { BD_DISTRICTS } from "../../lib/districts";
 import PasswordStrengthMeter, { checkPasswordStrength } from "../../components/PasswordStrengthMeter";
 import { checkIsAdmin } from "../../lib/admin";
+import { trackSignUp } from "../../lib/analytics";
 
 const COMPANY_TYPES = [
   "Architecture studio", "Interior design", "Urban planning",
@@ -314,6 +315,8 @@ export default function SignupPage() {
     });
 
     if (profileError) { setError(profileError.message); setLoading(false); return; }
+
+    trackSignUp("email", role);
 
     if (role === "firm") {
       const cleanWebsite = website.trim() ? (website.trim().startsWith("http") ? website.trim() : `https://${website.trim()}`) : "";

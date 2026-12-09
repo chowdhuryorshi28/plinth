@@ -1,4 +1,5 @@
 import "./globals.css";
+import { Inter, Manrope, JetBrains_Mono } from "next/font/google";
 import NavBar from "../components/NavBar";
 import MobileBottomNav from "../components/MobileBottomNav";
 import VerificationBanner from "../components/VerificationBanner";
@@ -7,10 +8,64 @@ import RegisterSW from "../components/RegisterSW";
 import HelplineFeedbackWidget from "../components/HelplineFeedbackWidget";
 import { PresenceProvider } from "../lib/presence";
 import ThemeProvider from "../components/ThemeProvider";
+import GoogleAnalytics from "../components/GoogleAnalytics";
+import { SITE_URL, SITE_NAME, DEFAULT_TITLE, DEFAULT_DESCRIPTION } from "../lib/site";
+
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-inter",
+  display: "swap",
+});
+
+const manrope = Manrope({
+  subsets: ["latin"],
+  variable: "--font-manrope",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  variable: "--font-jetbrains-mono",
+  display: "swap",
+});
 
 export const metadata = {
-  title: "Plinth — Architecture Project Marketplace",
-  description: "Find the right person for your architecture project.",
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: DEFAULT_TITLE,
+    template: "%s | Plinth",
+  },
+  description: DEFAULT_DESCRIPTION,
+  applicationName: SITE_NAME,
+  keywords: [
+    "architecture",
+    "architects Bangladesh",
+    "interior design",
+    "3D rendering",
+    "architecture marketplace",
+    "Plinth",
+    "Dhaka architects",
+  ],
+  openGraph: {
+    type: "website",
+    locale: "en_US",
+    url: SITE_URL,
+    siteName: SITE_NAME,
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
+  ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
+    ? { verification: { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION } }
+    : {}),
 };
 
 // Inline script injected before first paint to avoid a flash of wrong theme
@@ -18,7 +73,11 @@ const themeScript = `(function(){try{var t=localStorage.getItem('plinth-theme');
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${inter.variable} ${manrope.variable} ${jetbrainsMono.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         {/* No-flash theme init — runs synchronously before CSS paints */}
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
@@ -30,12 +89,6 @@ export default function RootLayout({ children }) {
         <meta name="apple-mobile-web-app-title" content="Plinth" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
-          rel="stylesheet"
-        />
       </head>
       <body className="min-h-screen flex flex-col font-sans">
         <ThemeProvider>
@@ -47,6 +100,7 @@ export default function RootLayout({ children }) {
             <HelplineFeedbackWidget />
             <MobileBottomNav />
             <RegisterSW />
+            <GoogleAnalytics />
           </PresenceProvider>
         </ThemeProvider>
       </body>
