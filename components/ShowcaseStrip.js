@@ -104,7 +104,8 @@ export default function ShowcaseStrip() {
 
   /* Shared card renderer */
   function Card({ item, index, mobile }) {
-    const thumbUrl = item.thumb ? storageUrl(supabase, item.thumb) : "";
+    const rawThumb = item.thumb && !String(item.thumb).toLowerCase().endsWith(".pdf") ? item.thumb : "";
+    const thumbUrl = rawThumb ? storageUrl(supabase, rawThumb) : "";
     const rank = Number(item.rank) || index + 1;
     const votes = Number(item.weighted_votes || 0);
 

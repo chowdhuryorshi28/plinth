@@ -16,7 +16,8 @@ export default function ShowcaseCard({
   onOpen,
   onVoteChange,
 }) {
-  const thumbUrl = item.thumb ? storageUrl(supabase, item.thumb) : "";
+  const rawThumb = item.thumb && !String(item.thumb).toLowerCase().endsWith(".pdf") ? item.thumb : "";
+  const thumbUrl = rawThumb ? storageUrl(supabase, rawThumb) : "";
   const isOwner = user && user.id === item.owner_id;
   const isPdf = isPdfItem(item);
 

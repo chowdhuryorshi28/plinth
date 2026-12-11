@@ -246,8 +246,8 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
           coverPreview: previewUrl,
         };
       });
-    } catch {
-      // Fallback: PDF will still upload cleanly even if client-side preview fails
+    } catch (err) {
+      console.error("PDF cover preview failed:", err);
     } finally {
       setGeneratingCover(false);
     }
