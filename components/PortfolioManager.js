@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { PORTFOLIO_CATEGORIES, MAX_PORTFOLIOS, MAX_PAGES, MAX_PDF_BYTES, getPages, storageUrl, isPdfItem } from "../lib/portfolio";
-import { renderPdfFirstPage } from "../lib/pdfCover";
+import { renderPdfPageThumbnails, renderPdfPageCover } from "../lib/pdfCover";
 import PortfolioViewer from "./PortfolioViewer";
 import { Icon, btnPrimary, btnGhost, btnText } from "./ProfileIcons";
 import { HeartIcon } from "./VoteButton";
@@ -47,8 +47,9 @@ const emptyDraft = () => ({
   pdfFile: null,
   pdfFileName: "",
   pdfExistingPath: "",
-  coverFullBlob: null,
-  coverThumbBlob: null,
+  pdfPages: [],
+  pdfTotalPages: 0,
+  selectedCoverPage: 1,
   coverPreview: "",
   coverExistingPath: "",
   thumbExistingPath: "",
@@ -142,8 +143,9 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
       pdfFile: null,
       pdfFileName: isPdf ? (item.pdf_path ? item.pdf_path.split("/").pop() : "Existing PDF") : "",
       pdfExistingPath: item.pdf_path || (isPdf ? item.image_path : ""),
-      coverFullBlob: null,
-      coverThumbBlob: null,
+      pdfPages: [],
+      pdfTotalPages: 0,
+      selectedCoverPage: 1,
       coverPreview: existingThumbPath ? storageUrl(supabase, existingThumbPath) : "",
       coverExistingPath: existingCoverPath,
       thumbExistingPath: existingThumbPath,
@@ -153,6 +155,7 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
   function cancelDraft() {
     if (draft) {
       draft.pages.forEach((p) => p.file && URL.revokeObjectURL(p.preview));
+      (draft.pdfPages || []).forEach((p) => p.previewUrl && URL.revokeObjectURL(p.previewUrl));
       if (draft.coverPreview && draft.coverPreview.startsWith("blob:")) URL.revokeObjectURL(draft.coverPreview);
     }
     setDraft(null);
@@ -218,6 +221,7 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
       return;
     }
 
+    (draft.pdfPages || []).forEach((p) => p.previewUrl && URL.revokeObjectURL(p.previewUrl));
     if (draft.coverPreview && draft.coverPreview.startsWith("blob:")) {
       URL.revokeObjectURL(draft.coverPreview);
     }
@@ -226,28 +230,31 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
       ...d,
       pdfFile: file,
       pdfFileName: file.name,
-      coverFullBlob: null,
-      coverThumbBlob: null,
+      pdfPages: [],
+      pdfTotalPages: 0,
+      selectedCoverPage: 1,
       coverPreview: "",
     } : d));
 
     setGeneratingCover(true);
     try {
-      const { fullBlob, thumbBlob, previewUrl } = await renderPdfFirstPage(file);
+      const { totalPages, pages } = await renderPdfPageThumbnails(file);
       setDraft((d) => {
         if (!d || d.pdfFile !== file) {
-          URL.revokeObjectURL(previewUrl);
+          pages.forEach((p) => p.previewUrl && URL.revokeObjectURL(p.previewUrl));
           return d;
         }
         return {
           ...d,
-          coverFullBlob: fullBlob,
-          coverThumbBlob: thumbBlob,
-          coverPreview: previewUrl,
+          pdfPages: pages,
+          pdfTotalPages: totalPages,
+          selectedCoverPage: 1,
+          coverPreview: pages[0]?.previewUrl || "",
         };
       });
     } catch (err) {
-      console.error("PDF cover preview failed:", err);
+      console.error("PDF page preview failed:", err);
+      setError("Could not read PDF pages for cover preview (" + (err?.message || "unknown error") + ").");
     } finally {
       setGeneratingCover(false);
     }
@@ -317,28 +324,19 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
 
         let coverPath = draft.coverExistingPath || "";
         let thumbPath = draft.thumbExistingPath || coverPath;
-        let coverFullBlob = draft.coverFullBlob;
-        let coverThumbBlob = draft.coverThumbBlob;
 
-        if (draft.pdfFile && (!coverFullBlob || !coverThumbBlob)) {
-          setSaving("Generating cover from page 1…");
-          try {
-            const rendered = await renderPdfFirstPage(draft.pdfFile);
-            coverFullBlob = rendered.fullBlob;
-            coverThumbBlob = rendered.thumbBlob;
-            if (rendered.previewUrl) URL.revokeObjectURL(rendered.previewUrl);
-          } catch {
-            // Proceed without cover if PDF page 1 rendering fails
-          }
-        }
+        if (draft.pdfFile) {
+          const targetPage = draft.selectedCoverPage || 1;
+          setSaving(`Generating cover from page ${targetPage}…`);
+          const rendered = await renderPdfPageCover(draft.pdfFile, targetPage);
+          if (rendered.previewUrl) URL.revokeObjectURL(rendered.previewUrl);
 
-        if (coverFullBlob && coverThumbBlob) {
           setSaving("Uploading PDF cover…");
           const stamp = Date.now();
           const base = `portfolio/${userId}/${itemId}/cover-${stamp}`;
-          const upFull = await supabase.storage.from("project-files").upload(`${base}.jpg`, coverFullBlob, { contentType: "image/jpeg" });
+          const upFull = await supabase.storage.from("project-files").upload(`${base}.jpg`, rendered.fullBlob, { contentType: "image/jpeg" });
           if (upFull.error) throw new Error(upFull.error.message);
-          const upThumb = await supabase.storage.from("project-files").upload(`${base}-t.jpg`, coverThumbBlob, { contentType: "image/jpeg" });
+          const upThumb = await supabase.storage.from("project-files").upload(`${base}-t.jpg`, rendered.thumbBlob, { contentType: "image/jpeg" });
           if (upThumb.error) throw new Error(upThumb.error.message);
           coverPath = `${base}.jpg`;
           thumbPath = `${base}-t.jpg`;
@@ -659,24 +657,65 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
                 </div>
               </div>
 
-              <div className="rounded-[10px] border border-line bg-paper p-3.5 flex items-center gap-3.5">
+              <div className="rounded-[10px] border border-line bg-paper p-3.5 space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="text-[12px] text-inksoft">
+                    <span className="font-semibold text-ink">Choose Cover Page</span>
+                    {draft.pdfPages?.length > 0 && (
+                      <span className="ml-1.5">
+                        — Page {draft.selectedCoverPage || 1} selected
+                        {draft.pdfTotalPages > draft.pdfPages.length ? ` (showing first ${draft.pdfPages.length} of ${draft.pdfTotalPages} pages)` : ""}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
                 {generatingCover ? (
-                  <div className="w-28 aspect-[16/10] rounded-[8px] border border-line bg-paperdim flex items-center justify-center shrink-0 text-[11px] text-inksoft animate-pulse">
-                    Rendering…
+                  <div className="py-6 text-center text-[12px] text-inksoft animate-pulse">
+                    Rendering PDF pages so you can pick a cover…
+                  </div>
+                ) : draft.pdfPages?.length > 0 ? (
+                  <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5">
+                    {draft.pdfPages.map((pg) => {
+                      const active = (draft.selectedCoverPage || 1) === pg.pageNumber;
+                      return (
+                        <button
+                          key={pg.pageNumber}
+                          type="button"
+                          onClick={() => setDraft((d) => ({ ...d, selectedCoverPage: pg.pageNumber, coverPreview: pg.previewUrl }))}
+                          className={`relative aspect-[16/10] rounded-[8px] overflow-hidden border-2 transition-all bg-paperdim text-left ${
+                            active
+                              ? "border-accent ring-2 ring-accent/30 shadow-md"
+                              : "border-line hover:border-ink/40 opacity-85 hover:opacity-100"
+                          }`}
+                        >
+                          <img src={pg.previewUrl} alt={`Page ${pg.pageNumber}`} className="w-full h-full object-cover" />
+                          <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-mono">
+                            {pg.pageNumber}
+                          </span>
+                          {active && (
+                            <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-accent text-white text-[9.5px] font-semibold">
+                              Cover
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 ) : draft.coverPreview ? (
-                  <div className="w-28 aspect-[16/10] rounded-[8px] overflow-hidden border border-line bg-paperdim shrink-0 shadow-sm">
-                    <img src={draft.coverPreview} alt="PDF front page cover" className="w-full h-full object-cover" />
+                  <div className="flex items-center gap-3">
+                    <div className="w-28 aspect-[16/10] rounded-[8px] overflow-hidden border border-line bg-paperdim shrink-0 shadow-sm">
+                      <img src={draft.coverPreview} alt="PDF cover" className="w-full h-full object-cover" />
+                    </div>
+                    <div className="text-[12px] text-inksoft">
+                      Current cover image. Upload a new PDF above if you want to choose a different page.
+                    </div>
                   </div>
                 ) : (
-                  <div className="w-28 aspect-[16/10] rounded-[8px] border border-dashed border-line bg-paperdim flex items-center justify-center shrink-0 text-[11px] text-inksoft">
-                    Page 1 cover
+                  <div className="text-[12px] text-inksoft">
+                    Upload a PDF above to preview its pages and select one as your portfolio cover.
                   </div>
                 )}
-                <div className="text-[12px] text-inksoft leading-relaxed">
-                  <div className="font-semibold text-ink">Automatic Cover</div>
-                  The front page of your PDF will automatically be used as the portfolio cover—no separate image upload needed.
-                </div>
               </div>
             </div>
           ) : (
