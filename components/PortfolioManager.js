@@ -49,7 +49,7 @@ const emptyDraft = () => ({
   pdfExistingPath: "",
   pdfPages: [],
   pdfTotalPages: 0,
-  selectedCoverPage: 1,
+  selectedCoverPage: null,
   coverPreview: "",
   coverExistingPath: "",
   thumbExistingPath: "",
@@ -65,6 +65,7 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [viewing, setViewing] = useState(null);
+  const [pdfPickerOpen, setPdfPickerOpen] = useState(false);
   const [dragOverPdf, setDragOverPdf] = useState(false);
   const [dragOverImages, setDragOverImages] = useState(false);
   const originalPaths = useRef([]);
@@ -145,7 +146,7 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
       pdfExistingPath: item.pdf_path || (isPdf ? item.image_path : ""),
       pdfPages: [],
       pdfTotalPages: 0,
-      selectedCoverPage: 1,
+      selectedCoverPage: null,
       coverPreview: existingThumbPath ? storageUrl(supabase, existingThumbPath) : "",
       coverExistingPath: existingCoverPath,
       thumbExistingPath: existingThumbPath,
@@ -232,10 +233,11 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
       pdfFileName: file.name,
       pdfPages: [],
       pdfTotalPages: 0,
-      selectedCoverPage: 1,
+      selectedCoverPage: null,
       coverPreview: "",
     } : d));
 
+    setPdfPickerOpen(true);
     setGeneratingCover(true);
     try {
       const { totalPages, pages } = await renderPdfPageThumbnails(file);
@@ -248,13 +250,14 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
           ...d,
           pdfPages: pages,
           pdfTotalPages: totalPages,
-          selectedCoverPage: 1,
-          coverPreview: pages[0]?.previewUrl || "",
+          selectedCoverPage: null,
+          coverPreview: "",
         };
       });
     } catch (err) {
       console.error("PDF page preview failed:", err);
-      setError("Could not read PDF pages for cover preview (" + (err?.message || "unknown error") + ").");
+      setError("Could not read PDF pages (" + (err?.message || "unknown error") + ").");
+      setPdfPickerOpen(false);
     } finally {
       setGeneratingCover(false);
     }
@@ -309,6 +312,13 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
         return;
       }
 
+      if (draft.pdfFile && !draft.selectedCoverPage) {
+        setPdfPickerOpen(true);
+        setError("Please choose a frame from your PDF to use as the cover.");
+        return;
+      }
+
+      setPdfPickerOpen(false);
       setSaving("Uploading PDF portfolio…");
       try {
         let pdfPath = draft.pdfExistingPath;
@@ -657,64 +667,41 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
                 </div>
               </div>
 
-              <div className="rounded-[10px] border border-line bg-paper p-3.5 space-y-3">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="text-[12px] text-inksoft">
-                    <span className="font-semibold text-ink">Choose Cover Page</span>
-                    {draft.pdfPages?.length > 0 && (
-                      <span className="ml-1.5">
-                        — Page {draft.selectedCoverPage || 1} selected
-                        {draft.pdfTotalPages > draft.pdfPages.length ? ` (showing first ${draft.pdfPages.length} of ${draft.pdfTotalPages} pages)` : ""}
-                      </span>
-                    )}
+              <div className="rounded-[10px] border border-line bg-paper p-3.5 flex items-center justify-between gap-3.5 flex-wrap">
+                <div className="flex items-center gap-3.5">
+                  {draft.coverPreview ? (
+                    <div className="w-28 aspect-[16/10] rounded-[8px] overflow-hidden border border-line bg-paperdim shrink-0 shadow-sm">
+                      <img src={draft.coverPreview} alt="Selected PDF cover frame" className="w-full h-full object-cover" />
+                    </div>
+                  ) : (
+                    <div className="w-28 aspect-[16/10] rounded-[8px] border border-dashed border-line bg-paperdim flex items-center justify-center shrink-0 text-[11px] text-inksoft">
+                      No frame yet
+                    </div>
+                  )}
+                  <div className="text-[12px] text-inksoft leading-relaxed">
+                    <div className="font-semibold text-ink">
+                      {draft.selectedCoverPage
+                        ? `Cover Frame: Page ${draft.selectedCoverPage}`
+                        : draft.coverPreview
+                          ? "Current Cover Frame"
+                          : "Choose a Cover Frame"}
+                    </div>
+                    {draft.pdfFile
+                      ? draft.selectedCoverPage
+                        ? "You can change the cover frame any time before creating your portfolio."
+                        : "Pick any page from your uploaded PDF to use as the cover."
+                      : "Upload a PDF above to open it and choose a frame for the cover."}
                   </div>
                 </div>
 
-                {generatingCover ? (
-                  <div className="py-6 text-center text-[12px] text-inksoft animate-pulse">
-                    Rendering PDF pages so you can pick a cover…
-                  </div>
-                ) : draft.pdfPages?.length > 0 ? (
-                  <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5">
-                    {draft.pdfPages.map((pg) => {
-                      const active = (draft.selectedCoverPage || 1) === pg.pageNumber;
-                      return (
-                        <button
-                          key={pg.pageNumber}
-                          type="button"
-                          onClick={() => setDraft((d) => ({ ...d, selectedCoverPage: pg.pageNumber, coverPreview: pg.previewUrl }))}
-                          className={`relative aspect-[16/10] rounded-[8px] overflow-hidden border-2 transition-all bg-paperdim text-left ${
-                            active
-                              ? "border-accent ring-2 ring-accent/30 shadow-md"
-                              : "border-line hover:border-ink/40 opacity-85 hover:opacity-100"
-                          }`}
-                        >
-                          <img src={pg.previewUrl} alt={`Page ${pg.pageNumber}`} className="w-full h-full object-cover" />
-                          <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-mono">
-                            {pg.pageNumber}
-                          </span>
-                          {active && (
-                            <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-accent text-white text-[9.5px] font-semibold">
-                              Cover
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : draft.coverPreview ? (
-                  <div className="flex items-center gap-3">
-                    <div className="w-28 aspect-[16/10] rounded-[8px] overflow-hidden border border-line bg-paperdim shrink-0 shadow-sm">
-                      <img src={draft.coverPreview} alt="PDF cover" className="w-full h-full object-cover" />
-                    </div>
-                    <div className="text-[12px] text-inksoft">
-                      Current cover image. Upload a new PDF above if you want to choose a different page.
-                    </div>
-                  </div>
-                ) : (
-                  <div className="text-[12px] text-inksoft">
-                    Upload a PDF above to preview its pages and select one as your portfolio cover.
-                  </div>
+                {draft.pdfFile && (
+                  <button
+                    type="button"
+                    onClick={() => setPdfPickerOpen(true)}
+                    className={btnGhost + " !py-1.5 !px-3 !text-[12px]"}
+                  >
+                    {draft.selectedCoverPage ? "Change frame" : "Choose frame"}
+                  </button>
                 )}
               </div>
             </div>
@@ -937,6 +924,119 @@ export default function PortfolioManager({ supabase, userId, onChange, ownerName
               </div>
             );
           })}
+        </div>
+      )}
+
+      {pdfPickerOpen && draft && draft.format === "pdf" && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Choose PDF cover frame"
+        >
+          <div className="w-full max-w-4xl max-h-[90vh] rounded-[16px] border border-line bg-surface shadow-2xl flex flex-col overflow-hidden">
+            <div className="px-5 py-4 border-b border-line flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-display font-bold text-[17px] text-ink">
+                  Choose a frame for your portfolio cover
+                </h3>
+                <p className="text-[12.5px] text-inksoft mt-0.5">
+                  Click any page from <span className="font-medium text-ink">{draft.pdfFileName}</span> to set it as the cover
+                  {draft.pdfTotalPages > (draft.pdfPages?.length || 0)
+                    ? ` (showing first ${draft.pdfPages.length} of ${draft.pdfTotalPages} pages)`
+                    : ""}.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPdfPickerOpen(false)}
+                className="text-[13px] text-inksoft hover:text-ink px-2 py-1"
+                aria-label="Close frame picker"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto flex-1 bg-paperdim/30">
+              {generatingCover ? (
+                <div className="py-16 text-center text-[13.5px] text-inksoft animate-pulse">
+                  Opening PDF pages…
+                </div>
+              ) : draft.pdfPages?.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+                  {draft.pdfPages.map((pg) => {
+                    const active = draft.selectedCoverPage === pg.pageNumber;
+                    return (
+                      <button
+                        key={pg.pageNumber}
+                        type="button"
+                        onClick={() =>
+                          setDraft((d) =>
+                            d ? { ...d, selectedCoverPage: pg.pageNumber, coverPreview: pg.previewUrl } : d
+                          )
+                        }
+                        className={`group relative aspect-[16/10] rounded-[10px] overflow-hidden border-2 transition-all bg-paper text-left ${
+                          active
+                            ? "border-accent ring-4 ring-accent/25 shadow-lg scale-[1.01]"
+                            : "border-line hover:border-accent/60 opacity-90 hover:opacity-100"
+                        }`}
+                      >
+                        <img src={pg.previewUrl} alt={`Page ${pg.pageNumber}`} className="w-full h-full object-cover" />
+                        <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/75 text-white text-[11px] font-mono">
+                          Page {pg.pageNumber}
+                        </span>
+                        {active && (
+                          <span className="absolute bottom-2 right-2 px-2.5 py-1 rounded-[6px] bg-accent text-white text-[11px] font-semibold shadow-sm">
+                            Selected Cover
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="py-12 text-center text-[13px] text-inksoft">
+                  No pages available to preview.
+                </div>
+              )}
+            </div>
+
+            <div className="px-5 py-4 border-t border-line bg-surface flex items-center justify-between gap-3 flex-wrap">
+              <div className="text-[12.5px] text-inksoft">
+                {draft.selectedCoverPage
+                  ? `Page ${draft.selectedCoverPage} selected as cover`
+                  : "Select one frame above to continue"}
+              </div>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setPdfPickerOpen(false)}
+                  className={btnGhost}
+                >
+                  Back
+                </button>
+                {draft.title.trim().length >= 2 ? (
+                  <button
+                    type="button"
+                    disabled={!draft.selectedCoverPage || !!saving}
+                    onClick={save}
+                    className={`${btnPrimary} ${!draft.selectedCoverPage ? "opacity-50 cursor-not-allowed" : ""}`}
+                  >
+                    <Icon name="check" size={16} /> {draft.id ? "Save Portfolio" : "Create Portfolio"}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!draft.selectedCoverPage}
+                    onClick={() => setPdfPickerOpen(false)}
+                    className={`${btnPrimary} ${!draft.selectedCoverPage ? "opacity-50 cursor-not-allowed" : ""}`}
+                  >
+                    <Icon name="check" size={16} /> Use Selected Frame
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
